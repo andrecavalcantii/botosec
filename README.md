@@ -6,7 +6,9 @@ Grátis, sem cadastro e sem servidor. Terminal, banco de dados e sites vulneráv
 
 ## Rodar
 
-Abra `index.html` no navegador. Não há instalação nem etapa de build.
+Abra `index.html` no navegador. Não há instalação.
+
+O cenário em 3D usa Three.js e já vem pronto em `js/mundo.js`. Só quem mudar algo em `src/` precisa de `npm install` e `npm run build`. Sem placa de vídeo, o mapa vira uma lista e o curso funciona igual.
 
 ## O que se aprende
 
@@ -25,7 +27,8 @@ Abra `index.html` no navegador. Não há instalação nem etapa de build.
 - `js/missoes.js`: todo o conteúdo. Para criar uma missão, copie uma e mude.
 - `js/shell.js`: o terminal simulado (arquivos, pipes e 28 comandos).
 - `js/labs.js`: os laboratórios visuais.
-- `js/app.js`: mapa, progresso, revisão espaçada e perfil. `js/arte.js`: desenhos.
+- `js/app.js`: mapa, progresso, revisão espaçada e perfil. `js/arte.js`: ícones.
+- `src/`: o rio, o barco, o boto e a mata em 3D. Tudo é gerado por código, sem modelos ou imagens de terceiros.
 
 ## Testes
 

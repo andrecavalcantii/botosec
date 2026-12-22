@@ -1,0 +1,15 @@
+// Confere o mundo 3D: navegar, clicar numa boia, entrar na missão e voltar. Mede a fluidez.  node tests/rio.js [pasta]
+const { chromium } = require(process.env.PLAYWRIGHT || "playwright"), F = process.argv[2], erros = [], url = "file://" + require("path").join(__dirname, "..", "index.html");
+setTimeout(() => { console.log("FALHA tempo esgotado"); process.exit(1); }, 55000).unref();
+(async () => {
+  const b = await chromium.launch({ ...(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), args: ["--use-angle=metal", "--enable-gpu", "--ignore-gpu-blocklist"] });
+  const abre = async (w, h) => { const p = await b.newPage({ viewport: { width: w, height: h } }); p.setDefaultTimeout(5000); p.on("pageerror", e => erros.push(e.stack)); p.on("console", m => m.type() === "error" && erros.push(m.text().slice(0, 300))); await p.goto(url); await p.waitForSelector(".pronto"); if (!await p.evaluate(() => Mundo.ok)) erros.push("3D não ligou"); return p; };
+  const foto = (p, n) => F && p.screenshot({ path: `${F}/r-${n}.jpg`, type: "jpeg", quality: 84 }), fps = p => p.evaluate(() => new Promise(r => { let n = 0; const t = performance.now(), f = () => { n++; performance.now() - t > 1500 ? r(Math.round(n / 1.5)) : requestAnimationFrame(f); }; f(); }));
+  const p = await abre(1440, 820); await p.waitForTimeout(2300); await foto(p, "abre"); console.log("quadros por segundo na abertura:", await fps(p));
+  await p.evaluate(() => { for (const m of MISSOES.slice(0, 4)) G.feitas[m.id] = { xp: 50, e: 3 }; salvar(); rota(); irPara(4, true); }); await p.waitForTimeout(2600); await foto(p, "mapa"); console.log("navegando:", await fps(p));
+  const n = p.locator(".nome.atual"); if (!/Quem mora/.test(await n.textContent())) erros.push("boia atual errada"); { const q = await n.boundingBox(); await p.mouse.click(q.x + q.width / 2, q.y + q.height / 2); } await p.waitForSelector(".missao"); await p.locator(".segue").click(); await p.waitForTimeout(1800); await foto(p, "missao"); console.log("na missão:", await fps(p));
+  await p.locator(".volta").click(); await p.waitForTimeout(700); const y = await p.evaluate(() => -1 + scrollY / (document.documentElement.scrollHeight - innerHeight) * 14.1); if (Math.abs(y - 4) > .1) erros.push("não voltou ao mesmo trecho: " + y);
+  await p.keyboard.press("ArrowRight"); await p.waitForTimeout(1500); if (await p.evaluate(() => scrollY) < 100) erros.push("seta não navegou"); await p.evaluate(() => irPara(13, true)); await p.waitForTimeout(3200); await foto(p, "aurora"); await p.close();
+  const m = await abre(390, 800); await m.waitForTimeout(2300); await foto(m, "cel"); await m.evaluate(() => irPara(0, true)); await m.waitForTimeout(2000); await foto(m, "cel2"); await m.goto(url + "#/missao/email"); await m.waitForTimeout(800); await foto(m, "cel3"); if (await m.evaluate(() => document.documentElement.scrollWidth) > 390) erros.push("rolagem lateral no celular");
+  console.log(erros.length ? "FALHAS\n" + erros.join("\n") : "rio certo"); await b.close(); process.exit(erros.length ? 1 : 0);
+})().catch(e => { console.log("FALHA", e.message); process.exit(1); });

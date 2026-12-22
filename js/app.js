@@ -46,30 +46,54 @@ function placar() {
 const estrelas = n => h("span", { class: "estrelas", role: "img", "aria-label": `${n} de 3 estrelas` }, [1, 2, 3].map(i => svg(ICONE.estrela, "ic" + (i <= n ? " on" : ""))));
 
 /* ---------- mapa ---------- */
-let olho = null;
-function mapa() {
-  const px = proxima(), feitas = Object.keys(G.feitas).length;
-  const cta = px ? h("a", { class: "btn forte", href: "#/missao/" + px.id }, feitas || G.meio[px.id] ? `Continuar: ${px.n}` : "Começar o primeiro caso") : h("a", { class: "btn forte", href: "#/revisao" }, "Caso encerrado. Revisar o que aprendi");
-  const cena = svg(CENA, "quadro");
-  const rio = h("div", { class: "rio" }), caps = CAPITULOS.map((c, i) => h("section", { class: "cap", "aria-labelledby": "cap" + i },
+let olho = null, solta = null, onde = -1; // onde: a última missão visitada, para voltar ao mesmo trecho do rio
+const tem3d = () => document.body.classList.contains("com3d");
+const situacao = m => G.feitas[m.id] ? "feita" : m === proxima() && aberta(m) ? "atual" : aberta(m) ? "aberta" : "presa";
+const chamada = () => { const px = proxima(), n = Object.keys(G.feitas).length; return px ? h("a", { class: "btn forte", href: "#/missao/" + px.id }, n || G.meio[px.id] ? `Continuar: ${px.n}` : "Embarcar no primeiro caso") : h("a", { class: "btn forte", href: "#/revisao" }, "Caso encerrado. Revisar"); };
+const abertura = () => h("div", { class: "abre-t" }, h("h1", {}, "Alguém se disfarçou para invadir a empresa. Descubra quem."), h("p", {}, "Aprenda cibersegurança do zero ao avançado resolvendo um caso, com terminal e laboratórios para mexer no próprio navegador. Grátis, sem cadastro."), chamada());
+
+/* viagem: rolar a página leva o barco. Cada missão ocupa um trecho igual. */
+const TRECHO = .72, FIM = 13.1;
+const demora = v => { const i = Math.round(v), f = v - i; return i + Math.sign(f) * Math.pow(Math.abs(f) * 2, 1.7) / 2; }; // o barco se demora perto de cada boia
+const rolagem = i => (i + 1) / (FIM + 1) * (document.documentElement.scrollHeight - innerHeight);
+function irPara(i, seco) { scrollTo({ top: rolagem(Math.min(FIM, i)), behavior: seco || calmo ? "auto" : "smooth" }); }
+function viagem() {
+  const nomes = MISSOES.map((m, i) => { const e = situacao(m), f = G.feitas[m.id], dentro = [h("strong", {}, m.n), h("span", { class: "sobre" }, m.r), f ? estrelas(f.e) : h("small", {}, e === "presa" ? "Conclua a anterior para abrir" : G.meio[m.id] ? "Em andamento" : `${m.min} minutos`)]; return h(e === "presa" ? "div" : "a", { class: "nome " + e, ...(e === "presa" ? {} : { href: "#/missao/" + m.id }) }, dentro); });
+  const abre = h("section", { class: "abre3d" }, abertura(), h("p", { class: "role" }, "Role para subir o rio ou ", h("a", { href: "#/lista" }, "veja em lista"))), ficha = h("section", { class: "ficha", "aria-live": "polite" });
+  const trilho = h("nav", { class: "trilho", "aria-label": "Capítulos" }, CAPITULOS.map((c, k) => h("button", { type: "button", onclick: () => irPara(MISSOES.findIndex(m => m.cap === k)) }, c.n)), h("a", { href: "#/lista" }, "Ver em lista"));
+  tela.replaceChildren(h("div", { class: "viagem", style: `height:${(FIM + 1) * TRECHO * 100 + 100}vh` }), h("div", { class: "nomes" }, nomes), abre, ficha, trilho);
+  let cap = -2; const rola = () => { const p = scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight); Mundo.ir(demora(-1 + p * (FIM + 1))); };
+  Mundo.estados(MISSOES.map(situacao)); addEventListener("scroll", rola, { passive: true }); addEventListener("resize", rola);
+  Mundo.mapa(u => {
+    const k = u < -.45 ? -1 : MISSOES[Math.min(13, Math.max(0, Math.round(u)))].cap, a = Math.max(0, 1 - Math.max(0, u + 1) * 2.4); abre.style.opacity = a; abre.style.visibility = a < .05 ? "hidden" : ""; abre.style.transform = `translate3d(0,${(1 - a) * -60}px,0)`;
+    if (k !== cap) { cap = k; ficha.classList.toggle("ve", k >= 0); trilho.classList.toggle("ve", k >= 0); [...trilho.children].forEach((b, i) => i === k ? b.setAttribute("aria-current", "true") : b.removeAttribute("aria-current")); if (k >= 0) { const c = CAPITULOS[k], feitas = c.m.filter(m => G.feitas[m.id]).length; ficha.replaceChildren(h("h2", {}, c.n), h("p", {}, c.d), h("p", { class: "nivel" }, `${c.nivel}. ${feitas} de ${c.m.length} missões concluídas`), h("a", { class: "so-cel", href: "#/lista" }, "Ver todas em lista")); if (!calmo) ficha.animate([{ opacity: 0, transform: "perspective(700px) rotateY(-24deg) translateX(-30px)" }, { opacity: 1, transform: "none" }], { duration: 520, easing: "cubic-bezier(.2,.8,.2,1)" }); } }
+    nomes.forEach((n, i) => { const q = Mundo.tela(i), ve = u > -.62 && q.z < 1 && q.du > -.55 && q.du < (innerWidth < 760 ? .75 : 2.3); if (!ve) { if (n.style.visibility !== "hidden") n.style.visibility = "hidden"; return; }
+      const perto = Math.abs(q.du) < .6, e = perto ? 1 : Math.min(1, Math.max(.76, 21 / q.dist)), w = n.offsetWidth * e / 2 + 12, x = Math.min(innerWidth - w, Math.max(w, q.x)), y = Math.max(perto ? 230 : 130, q.y); n.classList.toggle("perto", perto); n.style.visibility = "visible"; n.style.opacity = Math.min(1, (2.3 - q.du) * 1.2, (q.du + .55) * 6); n.style.zIndex = 20 - i; n.style.transform = `translate3d(${x}px,${y}px,0) translate(-50%,-100%) scale(${e})`; });
+  });
+  const tecla = e => { if (/INPUT|TEXTAREA/.test(document.activeElement?.tagName) || !["ArrowRight", "ArrowLeft"].includes(e.key)) return; e.preventDefault(); irPara(Math.max(-1, Math.round(-1 + scrollY / (document.documentElement.scrollHeight - innerHeight) * (FIM + 1)) + (e.key === "ArrowRight" ? 1 : -1))); }; addEventListener("keydown", tecla);
+  solta = () => { removeEventListener("scroll", rola); removeEventListener("resize", rola); removeEventListener("keydown", tecla); };
+  if (onde >= 0) irPara(onde, true); else scrollTo(0, 0); rola();
+}
+function mapa() { tem3d() ? viagem() : lista(); }
+
+/* a mesma viagem em lista: para quem prefere, e para aparelhos sem 3D */
+function lista() {
+  const px = proxima(), rio = h("div", { class: "rio" }), caps = CAPITULOS.map((c, i) => h("section", { class: "cap", "aria-labelledby": "cap" + i },
     h("div", { class: "cap-t" }, h("h2", { id: "cap" + i }, c.n), h("p", {}, c.d), h("p", { class: "nivel" }, `${c.nivel}. ${c.m.filter(m => G.feitas[m.id]).length} de ${c.m.length} missões`)),
     h("ol", { class: "portos" }, c.m.map(m => { const f = G.feitas[m.id], ab = aberta(m), atual = m === px, miolo = [h("span", { class: "bola" + (f ? " feita" : atual ? " atual" : ab ? "" : " presa") }, svg(f ? ICONE.ok : ab ? ICONE.barco : ICONE.cadeado)), h("span", { class: "rot" }, h("strong", {}, m.n), h("span", {}, m.r), f ? estrelas(f.e) : h("small", {}, ab ? (G.meio[m.id] ? "Em andamento" : `${m.min} minutos`) : "Conclua a anterior para abrir"))];
       return h("li", {}, ab ? h("a", { class: "porto", href: "#/missao/" + m.id }, miolo) : h("div", { class: "porto fechado" }, miolo)); }))));
-  rio.append(svg("", "leito"), ...caps);
-  tela.replaceChildren(h("section", { class: "abre" }, h("div", { class: "abre-t" }, h("h1", {}, "Alguém se disfarçou para invadir a empresa. Descubra quem."), h("p", {}, "Aprenda cibersegurança do zero ao avançado resolvendo um caso, com terminal e laboratórios para mexer no próprio navegador. Grátis, sem cadastro."), cta), cena), rio,
-    h("footer", {}, h("p", {}, "Navega Norte e seus personagens são fictícios. Os laboratórios são simulados e rodam só nesta página. Use o que aprender apenas em sistemas seus ou com autorização por escrito.")));
+  rio.append(svg("", "leito"), ...caps); tela.replaceChildren(h("div", { class: "plano" }, tem3d() ? h("div", { class: "abre-t" }, h("h1", {}, "Todas as missões"), chamada()) : abertura(), rio));
   const desenha = () => {
     const b = rio.getBoundingClientRect(), pts = [...rio.querySelectorAll(".bola")].map(e => { const r = e.getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2]; });
-    const cam = (l, ini) => l.reduce((d, [x, y], i) => { if (!i) return ini; const [a, c] = l[i - 1], k = (y - c) / 2; return `${d}C${a} ${c + k} ${x} ${y - k} ${x} ${y}`; }, "");
-    const topo = [pts[0][0], -40], tudo = [topo, ...pts, [pts.at(-1)[0], b.height + 10]], ate = px ? MISSOES.indexOf(px) + 2 : tudo.length;
-    rio.querySelector(".leito").innerHTML = `<svg width="${b.width}" height="${b.height}" aria-hidden="true"><path class="margem" d="${cam(tudo, `M${topo}`)}"/><path class="nav" d="${cam(tudo.slice(0, ate), `M${topo}`)}"/></svg>`;
+    const cam = (l, ini) => l.reduce((d, [x, y], i) => { if (!i) return ini; const [a, c] = l[i - 1], k = (y - c) / 2; return `${d}C${a} ${c + k} ${x} ${y - k} ${x} ${y}`; }, ""), topo = pts[0], ate = px ? MISSOES.indexOf(px) + 1 : pts.length;
+    rio.querySelector(".leito").innerHTML = `<svg width="${b.width}" height="${b.height}" aria-hidden="true"><path class="margem" d="${cam(pts, `M${topo}`)}"/><path class="nav" d="${cam(pts.slice(0, ate), `M${topo}`)}"/></svg>`;
   };
-  olho?.disconnect(); olho = new ResizeObserver(desenha); olho.observe(rio); desenha();
+  olho = new ResizeObserver(desenha); olho.observe(rio); desenha();
 }
 
 /* ---------- missão ---------- */
 const PASSO = {
-  fala(cx, p, api) { const q = PESSOAS[p.q]; cx.append(h("div", { class: "fala" }, svg(avatar(p.q), "rosto"), h("div", {}, h("p", { class: "quem" }, h("strong", {}, q.n), ", " + q.f), p.x.map(x => txt("p", x))))); api.fim(); },
+  fala(cx, p, api) { const q = PESSOAS[p.q]; cx.append(h("div", { class: "fala" }, h("div", { class: "radio", style: `--v:${q.voz}`, "aria-hidden": "true" }, [.5, .9, .65, 1, .45, .8, .55].map((a, i) => h("i", { style: `--a:${a};--d:${i * -.17}s` }))), h("div", {}, h("p", { class: "quem" }, h("strong", {}, q.n), ", " + q.f), p.x.map(x => txt("p", x))))); api.fim(); },
   quiz(cx, p, api) {
     const ordem = p.o.map((o, i) => ({ o, i })); for (let i = ordem.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ordem[i], ordem[j]] = [ordem[j], ordem[i]]; }
     let ok = false; cx.append(txt("h2", p.p)); if (p.cod) cx.append(h("pre", { class: "cod" }, p.cod));
@@ -102,6 +126,7 @@ function api(cx, ev) { const n = h("div", { class: "nota", "aria-live": "polite"
 function missao(id) {
   const m = MISSOES.find(x => x.id === id); if (!m || !aberta(m)) { location.hash = "#/"; return; }
   const est = G.meio[id] ? { ...G.meio[id] } : { i: 0, xp: 0, erros: 0, dicas: 0 }, feed = h("div", { class: "feed" }), barra = h("i");
+  onde = MISSOES.indexOf(m); if (tem3d()) Mundo.missao(onde);
   tela.replaceChildren(h("div", { class: "missao" }, h("div", { class: "m-topo" }, h("a", { href: "#/", class: "volta" }, "Voltar ao mapa"), h("div", { class: "barra", role: "progressbar", "aria-label": "Progresso da missão", "aria-valuemin": 0, "aria-valuemax": m.p.length, id: "prog" }, barra)), h("h1", {}, m.n), h("p", { class: "obj" }, m.r + "."), feed));
   if (est.i) feed.append(h("p", { class: "leg retoma" }, "Você parou aqui. ", h("button", { type: "button", class: "leve", onclick: () => { delete G.meio[id]; salvar(); missao(id); } }, "Recomeçar a missão")));
   const passo = primeiro => {
@@ -115,7 +140,7 @@ function missao(id) {
     if (!primeiro) { cx.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "start" }); if (p.t !== "fala") cx.focus({ preventScroll: true }); }
   };
   const final = () => {
-    const antes = patente().i, perf = est.erros + est.dicas, e = perf === 0 ? 3 : perf <= 3 ? 2 : 1, total = est.xp + 20, v = G.feitas[id];
+    if (tem3d()) Mundo.festa(); const antes = patente().i, perf = est.erros + est.dicas, e = perf === 0 ? 3 : perf <= 3 ? 2 : 1, total = est.xp + 20, v = G.feitas[id];
     G.feitas[id] = { xp: Math.max(v?.xp || 0, total), e: Math.max(v?.e || 0, e) }; delete G.meio[id]; const novas = premiar(); salvar(); const pt = patente(), px = proxima();
     const cx = h("section", { class: "passo fim", tabindex: -1 }, h("h2", {}, px ? "Missão cumprida" : "Caso encerrado"), estrelas(e), h("p", { class: "ganho" }, `${total} XP`), v && v.xp >= total ? h("p", {}, "Seu melhor resultado nesta missão continua valendo.") : null, pt.i > antes ? h("p", { class: "sobe" }, `Nova patente: ${pt.n}`) : null, novas.map(c => h("p", { class: "sobe" }, `Conquista: ${c[1]}`)),
       h("h3", {}, "O que você aprendeu"), h("dl", { class: "gloss" }, m.g.flatMap(g => [h("dt", {}, g), h("dd", {}, txt("span", GLOSSARIO[g]))])), G.revisar.some(r => r.m === id) ? h("p", {}, "O que você errou volta na Revisão a partir de amanhã, para fixar.") : null,
@@ -154,10 +179,16 @@ function perfil() {
 
 /* ---------- rotas ---------- */
 function rota(inicio) {
-  const [, r, a] = location.hash.split("/"); olho?.disconnect();
-  ({ missao: () => missao(a), revisao, glossario, perfil }[r] || mapa)();
-  document.querySelectorAll(".topo nav a").forEach(l => l.getAttribute("href") === (r && r !== "missao" ? "#/" + r : "#/") ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"));
+  const [, r, a] = location.hash.split("/"); olho?.disconnect(); solta?.(); solta = null; if (tem3d() && r && r !== "missao") Mundo.missao(Math.max(0, onde));
+  ({ missao: () => missao(a), lista, revisao, glossario, perfil }[r] || mapa)();
+  document.querySelectorAll(".topo nav a").forEach(l => l.getAttribute("href") === (r && r !== "missao" && r !== "lista" ? "#/" + r : "#/") ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"));
   document.title = (r === "missao" ? (MISSOES.find(m => m.id === a)?.n || "Mapa") + " | " : "") + "Operação Boto";
-  if (inicio !== true) { scrollTo(0, 0); tela.focus({ preventScroll: true }); }
+  if (inicio !== true) { if (r || !tem3d()) scrollTo(0, 0); tela.focus({ preventScroll: true }); }
 }
-addEventListener("hashchange", rota); placar(); rota(true);
+/* liga o 3D só com placa de vídeo de verdade; sem ela, o mapa vira lista e tudo continua funcionando */
+function liga3d() {
+  if (!window.Mundo) return false; const c = document.createElement("canvas").getContext("webgl2", { failIfMajorPerformanceCaveat: true }); if (!c) return false; const placa = c.getExtension("WEBGL_debug_renderer_info"), nome = placa ? c.getParameter(placa.UNMASKED_RENDERER_WEBGL) : ""; c.getExtension("WEBGL_lose_context")?.loseContext(); if (/swiftshader|llvmpipe|software|basic render/i.test(nome)) return false;
+  try { if (!Mundo.iniciar($("#mundo"))) return false; } catch (e) { console.warn("Sem cenário 3D:", e); return false; } document.body.classList.add("com3d"); return true;
+}
+history.scrollRestoration = "manual"; addEventListener("hashchange", rota); addEventListener("mundo-caiu", () => { document.body.classList.remove("com3d"); rota(); });
+placar(); requestAnimationFrame(() => setTimeout(() => { liga3d(); document.body.classList.add("pronto"); rota(true); }, 30));

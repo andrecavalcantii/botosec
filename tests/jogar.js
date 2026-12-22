@@ -16,7 +16,7 @@ const LABS = {
   const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {}), erros = [];
   const p = await b.newPage({ viewport: { width: 1280, height: 860 }, reducedMotion: "reduce" }); p.setDefaultTimeout(4000); p.on("pageerror", e => erros.push(e.stack)); p.on("dialog", d => { erros.push("alert abriu: o XSS rodou de verdade"); d.dismiss(); });
   const foto = n => FOTOS && p.screenshot({ path: path.join(FOTOS, n + ".png") }), url = `http://127.0.0.1:${srv.address().port}/`;
-  await p.goto(url); await p.waitForTimeout(600); await foto("mapa0");
+  await p.goto(url); await p.waitForSelector(".pronto"); await p.waitForTimeout(300); await foto("mapa0");
   try {
     for (const m of MISSOES) {
       await p.goto(url + "#/missao/" + m.id); await p.waitForSelector(".missao h1");
@@ -32,7 +32,7 @@ const LABS = {
     }
     const g = await p.evaluate(() => ({ n: Object.keys(G.feitas).length, xp: xp(), pat: patente().n, c: G.conquistas, rev: G.revisar.length, est: Object.values(G.feitas).map(f => f.e).join("") })); console.log(JSON.stringify(g)); if (g.n !== 14 || g.rev !== 1) erros.push("progresso inesperado");
     await p.evaluate(() => { G.revisar[0].dia = dia(); salvar(); }); await p.goto(url + "#/revisao"); await p.locator('.op[data-i="0"]').click(); if (await p.evaluate(() => G.revistas) !== 1) erros.push("revisão não contou");
-    await p.reload(); if (await p.evaluate(() => Object.keys(G.feitas).length) !== 14) erros.push("progresso não persistiu");
+    await p.reload(); await p.waitForSelector(".pronto"); if (await p.evaluate(() => Object.keys(G.feitas).length) !== 14) erros.push("progresso não persistiu");
     await p.goto(url + "#/perfil"); await p.waitForTimeout(150); await foto("perfil"); await p.getByText("Copiar meu código").click(); const cod = await p.locator("#cod").inputValue(); await p.getByText("Apagar meu progresso").click(); await p.getByText("Clique de novo para apagar tudo").click(); await p.locator("#cod").fill(cod); await p.getByText("Restaurar", { exact: true }).click(); if (await p.evaluate(() => Object.keys(G.feitas).length) !== 14) erros.push("código não restaurou");
     for (const w of [360, 720]) for (const r of ["", "missao/log", "missao/sqli", "missao/hash", "glossario", "perfil"]) { await p.setViewportSize({ width: w, height: 780 }); await p.goto(url + "#/" + r); await p.waitForTimeout(80); if (r.startsWith("missao") && await p.locator(".segue").count()) await p.locator(".segue").first().click(); await p.waitForTimeout(60); const s = await p.evaluate(() => document.documentElement.scrollWidth); if (s > w) erros.push(`rolagem lateral em ${r || "mapa"} a ${w}px: ${s}`); if (w === 360 || !r) await foto(`m${w}-${r.replace("/", "-") || "mapa"}`); }
   } catch (e) { erros.push(e.message); await foto("falha"); }

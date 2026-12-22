@@ -8,9 +8,9 @@
    Domínios .example e IPs 192.0.2 / 198.51.100 / 203.0.113 são reservados
    para documentação: nunca apontam para alguém de verdade. */
 const PESSOAS = {
-  iris: { n: "Íris", f: "chefe da segurança", pele: "#8d5a3a", cab: "#1d1a1a", roupa: "#0f5c63", tipo: "coque" },
-  teo: { n: "Téo", f: "redes e servidores", pele: "#c98d62", cab: "#4a2a18", roupa: "#e0a100", tipo: "curto" },
-  bia: { n: "Bia", f: "resposta a incidentes", pele: "#6b4129", cab: "#2a1712", roupa: "#d6496f", tipo: "cacho" }
+  iris: { n: "Íris", f: "chefe da segurança", voz: "#ffb648" },
+  teo: { n: "Téo", f: "redes e servidores", voz: "#5fd6d0" },
+  bia: { n: "Bia", f: "resposta a incidentes", voz: "#ff8fab" }
 };
 const gira = (s, n) => s.replace(/[A-Z]/g, c => String.fromCharCode((c.charCodeAt(0) - 65 + n) % 26 + 65));
 
