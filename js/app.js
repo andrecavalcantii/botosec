@@ -1,0 +1,163 @@
+/* Jogo: progresso, mapa, missões, revisão, glossário e perfil. */
+const $ = s => document.querySelector(s), tela = $("#tela"), CHAVE = "operacao-boto-v1";
+const svg = (html, cls = "ic") => { const s = document.createElement("span"); s.className = cls; s.innerHTML = html; return s; };
+const calmo = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/* ---------- progresso ---------- */
+const VAZIO = { feitas: {}, meio: {}, dias: [], revisar: [], revistas: 0, conquistas: [], livre: false };
+let G = ler();
+function valido(d) {
+  if (!d || typeof d !== "object") return null; const o = structuredClone(VAZIO);
+  for (const m of MISSOES) {
+    const f = d.feitas?.[m.id], a = d.meio?.[m.id];
+    if (f && Number.isFinite(f.xp)) o.feitas[m.id] = { xp: Math.min(Math.max(0, f.xp), xpMax(m)), e: Math.min(3, Math.max(1, f.e | 0)) };
+    if (a && Number.isInteger(a.i) && a.i > 0 && a.i < m.p.length) o.meio[m.id] = { i: a.i, xp: +a.xp || 0, erros: a.erros | 0, dicas: a.dicas | 0 };
+  }
+  o.dias = (Array.isArray(d.dias) ? d.dias : []).filter(x => /^\d{4}-\d\d-\d\d$/.test(x));
+  o.revisar = (Array.isArray(d.revisar) ? d.revisar : []).filter(r => MISSOES.find(m => m.id === r?.m)?.p[r.i]?.t === "quiz" && /^\d{4}-\d\d-\d\d$/.test(r.dia)).map(r => ({ m: r.m, i: r.i, dia: r.dia, n: Math.min(2, Math.max(0, r.n | 0)) }));
+  o.conquistas = CONQUISTAS_IDS().filter(c => d.conquistas?.includes?.(c)); o.revistas = d.revistas | 0; o.livre = !!d.livre; return o;
+}
+function ler() { try { return valido(JSON.parse(localStorage.getItem(CHAVE))) || structuredClone(VAZIO); } catch { return structuredClone(VAZIO); } }
+function salvar() { try { localStorage.setItem(CHAVE, JSON.stringify(G)); } catch { avisa("O navegador não deixou salvar seu progresso."); } placar(); }
+const dia = (mais = 0) => { const d = new Date(); d.setDate(d.getDate() + mais); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+function valor(p) { return p.t === "fala" ? 0 : p.t === "lab" ? 20 : p.t === "term" ? p.alvos.length * 10 : 10; }
+function xpMax(m) { return m.p.reduce((t, p) => t + valor(p), 20); }
+const xp = () => Object.values(G.feitas).reduce((t, f) => t + f.xp, 0) + G.revistas * 5;
+function seguidos() { let n = 0, d = G.dias.includes(dia()) ? 0 : -1; while (G.dias.includes(dia(d))) { n++; d--; } return n; }
+const PATENTES = [[0, "Estagiário"], [120, "Vigia"], [300, "Analista"], [550, "Investigador"], [800, "Especialista"], [1050, "Mestre do rio"]];
+const patente = () => { const x = xp(), i = PATENTES.findLastIndex(p => x >= p[0]), prox = PATENTES[i + 1]; return { n: PATENTES[i][1], i, prox, pct: prox ? (x - PATENTES[i][0]) / (prox[0] - PATENTES[i][0]) * 100 : 100 }; };
+const aberta = m => G.livre || G.feitas[m.id] || MISSOES.indexOf(m) === 0 || !!G.feitas[MISSOES[MISSOES.indexOf(m) - 1].id];
+const proxima = () => MISSOES.find(m => !G.feitas[m.id]);
+const vencidas = () => G.revisar.filter(r => r.dia <= dia());
+function CONQUISTAS_IDS() { return CONQUISTAS.map(c => c[0]); }
+var CONQUISTAS = [
+  ["isca", "Não mordeu a isca", "Conclua a primeira missão", () => !!G.feitas.email], ["limpa", "Missão limpa", "Ganhe três estrelas numa missão", () => Object.values(G.feitas).some(f => f.e === 3)],
+  ["pinguim", "Amigo do pinguim", "Termine o capítulo Linux", () => !!(G.feitas.terminal && G.feitas.log)], ["rota", "Dono da rota", "Termine o capítulo Redes", () => !!(G.feitas.dns && G.feitas.portas)],
+  ["web", "Quebrou e consertou", "Termine o capítulo Web", () => !!(G.feitas.sqli && G.feitas.xss)], ["ritmo", "No ritmo da maré", "Estude três dias seguidos", () => seguidos() >= 3],
+  ["memoria", "Memória de prático", "Acerte 10 revisões", () => G.revistas >= 10], ["fim", "Tirou o chapéu do Boto", "Resolva o caso inteiro", () => MISSOES.every(m => G.feitas[m.id])] ];
+G = ler(); // relê agora que as conquistas existem
+function premiar() { const novas = CONQUISTAS.filter(c => !G.conquistas.includes(c[0]) && c[3]()); novas.forEach(c => G.conquistas.push(c[0])); return novas; }
+let avT; function avisa(s) { const a = $("#aviso"); a.textContent = s; a.hidden = false; clearTimeout(avT); avT = setTimeout(() => a.hidden = true, 3500); }
+function placar() {
+  const p = patente(), s = seguidos();
+  $("#placar").replaceChildren(h("strong", {}, p.n), h("span", { class: "barra", role: "img", "aria-label": p.prox ? `${Math.round(p.pct)}% até ${p.prox[1]}` : "Patente máxima" }, h("i", { style: `width:${p.pct}%` })), h("span", {}, `${xp()} XP`), ...(s > 1 ? [h("span", { class: "dias" }, `${s} dias seguidos`)] : []));
+  const n = vencidas().length, b = $("#n-rev"); b.hidden = !n; b.textContent = n;
+}
+const estrelas = n => h("span", { class: "estrelas", role: "img", "aria-label": `${n} de 3 estrelas` }, [1, 2, 3].map(i => svg(ICONE.estrela, "ic" + (i <= n ? " on" : ""))));
+
+/* ---------- mapa ---------- */
+let olho = null;
+function mapa() {
+  const px = proxima(), feitas = Object.keys(G.feitas).length;
+  const cta = px ? h("a", { class: "btn forte", href: "#/missao/" + px.id }, feitas || G.meio[px.id] ? `Continuar: ${px.n}` : "Começar o primeiro caso") : h("a", { class: "btn forte", href: "#/revisao" }, "Caso encerrado. Revisar o que aprendi");
+  const cena = svg(CENA, "quadro");
+  const rio = h("div", { class: "rio" }), caps = CAPITULOS.map((c, i) => h("section", { class: "cap", "aria-labelledby": "cap" + i },
+    h("div", { class: "cap-t" }, h("h2", { id: "cap" + i }, c.n), h("p", {}, c.d), h("p", { class: "nivel" }, `${c.nivel}. ${c.m.filter(m => G.feitas[m.id]).length} de ${c.m.length} missões`)),
+    h("ol", { class: "portos" }, c.m.map(m => { const f = G.feitas[m.id], ab = aberta(m), atual = m === px, miolo = [h("span", { class: "bola" + (f ? " feita" : atual ? " atual" : ab ? "" : " presa") }, svg(f ? ICONE.ok : ab ? ICONE.barco : ICONE.cadeado)), h("span", { class: "rot" }, h("strong", {}, m.n), h("span", {}, m.r), f ? estrelas(f.e) : h("small", {}, ab ? (G.meio[m.id] ? "Em andamento" : `${m.min} minutos`) : "Conclua a anterior para abrir"))];
+      return h("li", {}, ab ? h("a", { class: "porto", href: "#/missao/" + m.id }, miolo) : h("div", { class: "porto fechado" }, miolo)); }))));
+  rio.append(svg("", "leito"), ...caps);
+  tela.replaceChildren(h("section", { class: "abre" }, h("div", { class: "abre-t" }, h("h1", {}, "Alguém se disfarçou para invadir a empresa. Descubra quem."), h("p", {}, "Aprenda cibersegurança do zero ao avançado resolvendo um caso, com terminal e laboratórios para mexer no próprio navegador. Grátis, sem cadastro."), cta), cena), rio,
+    h("footer", {}, h("p", {}, "Navega Norte e seus personagens são fictícios. Os laboratórios são simulados e rodam só nesta página. Use o que aprender apenas em sistemas seus ou com autorização por escrito.")));
+  const desenha = () => {
+    const b = rio.getBoundingClientRect(), pts = [...rio.querySelectorAll(".bola")].map(e => { const r = e.getBoundingClientRect(); return [r.left - b.left + r.width / 2, r.top - b.top + r.height / 2]; });
+    const cam = (l, ini) => l.reduce((d, [x, y], i) => { if (!i) return ini; const [a, c] = l[i - 1], k = (y - c) / 2; return `${d}C${a} ${c + k} ${x} ${y - k} ${x} ${y}`; }, "");
+    const topo = [pts[0][0], -40], tudo = [topo, ...pts, [pts.at(-1)[0], b.height + 10]], ate = px ? MISSOES.indexOf(px) + 2 : tudo.length;
+    rio.querySelector(".leito").innerHTML = `<svg width="${b.width}" height="${b.height}" aria-hidden="true"><path class="margem" d="${cam(tudo, `M${topo}`)}"/><path class="nav" d="${cam(tudo.slice(0, ate), `M${topo}`)}"/></svg>`;
+  };
+  olho?.disconnect(); olho = new ResizeObserver(desenha); olho.observe(rio); desenha();
+}
+
+/* ---------- missão ---------- */
+const PASSO = {
+  fala(cx, p, api) { const q = PESSOAS[p.q]; cx.append(h("div", { class: "fala" }, svg(avatar(p.q), "rosto"), h("div", {}, h("p", { class: "quem" }, h("strong", {}, q.n), ", " + q.f), p.x.map(x => txt("p", x))))); api.fim(); },
+  quiz(cx, p, api) {
+    const ordem = p.o.map((o, i) => ({ o, i })); for (let i = ordem.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ordem[i], ordem[j]] = [ordem[j], ordem[i]]; }
+    let ok = false; cx.append(txt("h2", p.p)); if (p.cod) cx.append(h("pre", { class: "cod" }, p.cod));
+    cx.append(h("div", { class: "ops" }, ordem.map(({ o, i }) => { const b = txt("button", o[0], "op"); b.type = "button"; b.dataset.i = i; b.onclick = () => { if (ok) return; const certo = i === p.c; b.classList.add(certo ? "certa" : "errada"); if (!certo) b.disabled = true; api.nota(o[1], certo); if (certo) { ok = true; cx.querySelectorAll(".op").forEach(x => x.disabled = true); api.fim(); } else api.erro(); }; return b; })));
+  },
+  resp(cx, p, api) {
+    const i = h("input", { id: "resp" + Math.random().toString(36).slice(2, 7), autocomplete: "off", autocapitalize: "off", spellcheck: "false", placeholder: "Sua resposta" }); let ok = false;
+    cx.append(h("form", { onsubmit: e => { e.preventDefault(); if (ok || !i.value.trim()) return; if (p.ok.test(i.value.trim())) { ok = true; i.readOnly = true; api.nota(p.exp, true); api.fim(); } else { api.erro(); api.nota("Ainda não. Volte ao terminal acima e confira.", false); } } }, h("label", { for: i.id, class: "perg" }, p.p), h("div", { class: "linha" }, i, h("button", { class: "btn" }, "Responder")))); api.dica(p.dica);
+  },
+  lab(cx, p, api) { cx.append(txt("p", p.x, "ctx")); const c = h("div", { class: "lab lab-" + p.l }); cx.append(c); LABS[p.l](c, p.d, api); if (p.d.dica) api.dica(p.d.dica); },
+  term(cx, p, api) {
+    const sh = new Shell(p.sh); let n = 0, pos = 0, ocupado = false, dica = 0; const itens = p.alvos.map((a, i) => txt("li", a.x, i ? "" : "agora"));
+    const saida = h("div", { class: "saida", role: "log", "aria-label": "Saída do terminal", tabindex: 0 }), pr = h("label", { class: "pr" }, sh.prompt), ent = h("input", { autocomplete: "off", autocapitalize: "none", autocorrect: "off", spellcheck: "false", "aria-label": "Digite um comando" });
+    const bd = h("button", { type: "button", class: "leve", onclick: () => { if (n >= p.alvos.length) return; const a = p.alvos[n]; if (dica === 0) { dica = 1; api.nota(a.dica, null); bd.textContent = "Mostrar o comando (custa 5 XP)"; } else { if (dica === 1) { dica = 2; api.gasta(5); } api.nota("Digite: `" + a.cmd + "`", null); ent.focus(); } } }, "Preciso de uma dica");
+    const fim = () => { saida.scrollTop = saida.scrollHeight; };
+    const f = h("form", { class: "term-l", onsubmit: async e => { e.preventDefault(); if (ocupado) return; const l = ent.value.trim(); ocupado = true; const pAnt = sh.prompt; ent.value = "";
+      try { const r = await sh.run(l); if (r.limpar) saida.replaceChildren(); else { saida.append(h("div", { class: "cmd" }, h("b", {}, pAnt), " " + l)); if (r.out) saida.append(h("div", { class: r.erro ? "er" : "" }, r.out)); }
+        pos = sh.hist.length; pr.textContent = sh.prompt;
+        while (n < p.alvos.length && p.alvos[n].ok({ l, ...r, sh })) { itens[n].className = "ok"; n++; dica = 0; bd.textContent = "Preciso de uma dica"; api.nota("", null); if (n < p.alvos.length) itens[n].className = "agora"; else { bd.hidden = true; api.nota("Todos os objetivos cumpridos. O terminal continua aberto se quiser explorar.", true); api.fim(); } break; }
+      } finally { ocupado = false; fim(); } } }, pr, ent);
+    ent.onkeydown = e => { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); pos = Math.min(sh.hist.length, Math.max(0, pos + (e.key === "ArrowUp" ? -1 : 1))); ent.value = sh.hist[pos] || ""; }
+      if (e.key === "Tab" && ent.value.trim() && !e.shiftKey) { const ps = ent.value.split(/\s+/), u = ps.pop(), k = u.lastIndexOf("/"), pasta = u.slice(0, k + 1), a = sh.abs(pasta || "."); const c = !ps.length ? Object.keys(COMANDOS).filter(x => x.startsWith(u)) : sh.nega(a) ? [] : sh.filhos(a).filter(x => x.startsWith(u.slice(k + 1)) && (u.slice(k + 1) || !x.startsWith("."))); if (c.length) { e.preventDefault(); let com = c[0]; c.forEach(x => { while (!x.startsWith(com)) com = com.slice(0, -1); }); const cheio = (a === "/" ? "" : a) + "/" + com; ent.value = [...ps, pasta + com].join(" ") + (c.length === 1 ? (ps.length && sh.ehPasta(cheio) ? "/" : " ") : ""); } } };
+    const t = h("div", { class: "term" }, saida, f); t.onclick = () => { if (!String(getSelection())) ent.focus({ preventScroll: true }); };
+    saida.append(h("div", { class: "fraco" }, "Digite help para ver os comandos. Seta para cima repete o anterior, Tab completa nomes."));
+    cx.append(txt("p", p.x, "ctx"), h("div", { class: "bancada" }, h("div", {}, h("h2", {}, "Objetivos"), h("ol", { class: "alvos" }, itens), bd), t));
+  }
+};
+function api(cx, ev) { const n = h("div", { class: "nota", "aria-live": "polite" }); return { n, nota(t, bom) { n.className = "nota" + (t ? bom === true ? " bom" : bom === false ? " mau" : " neutra" : ""); n.innerHTML = t ? rico(t) : ""; }, ...ev, dica(t) { const b = h("button", { type: "button", class: "leve", onclick: () => { ev.gasta(5); b.replaceWith(txt("p", "Dica: " + t, "dica")); } }, "Preciso de uma dica (custa 5 XP)"); cx.append(b); } }; }
+
+function missao(id) {
+  const m = MISSOES.find(x => x.id === id); if (!m || !aberta(m)) { location.hash = "#/"; return; }
+  const est = G.meio[id] ? { ...G.meio[id] } : { i: 0, xp: 0, erros: 0, dicas: 0 }, feed = h("div", { class: "feed" }), barra = h("i");
+  tela.replaceChildren(h("div", { class: "missao" }, h("div", { class: "m-topo" }, h("a", { href: "#/", class: "volta" }, "Voltar ao mapa"), h("div", { class: "barra", role: "progressbar", "aria-label": "Progresso da missão", "aria-valuemin": 0, "aria-valuemax": m.p.length, id: "prog" }, barra)), h("h1", {}, m.n), h("p", { class: "obj" }, m.r + "."), feed));
+  if (est.i) feed.append(h("p", { class: "leg retoma" }, "Você parou aqui. ", h("button", { type: "button", class: "leve", onclick: () => { delete G.meio[id]; salvar(); missao(id); } }, "Recomeçar a missão")));
+  const passo = primeiro => {
+    barra.style.width = est.i / m.p.length * 100 + "%"; $("#prog").setAttribute("aria-valuenow", est.i);
+    if (est.i >= m.p.length) return final();
+    const p = m.p[est.i], cx = h("section", { class: "passo p-" + p.t, tabindex: -1 }); let errou = 0, gasto = 0, feito = false;
+    const a = api(cx, { erro() { if (feito) return; errou++; est.erros++; if (p.t === "quiz" && errou === 1 && !G.revisar.some(r => r.m === id && r.i === est.i)) { G.revisar.push({ m: id, i: est.i, dia: dia(1), n: 0 }); salvar(); } }, gasta(n) { if (feito) return; gasto += n; est.dicas++; },
+      fim() { if (feito) return; feito = true; est.xp += Math.max(0, Math.round(valor(p) * Math.max(.4, 1 - errou * .3)) - gasto); est.i++; if (est.i < m.p.length) G.meio[id] = { ...est }; if (p.t !== "fala" && !G.dias.includes(dia())) G.dias.push(dia()); salvar();
+        const b = h("button", { type: "button", class: "btn forte segue", onclick: () => { b.remove(); passo(); } }, est.i >= m.p.length ? "Concluir a missão" : "Continuar"); queueMicrotask(() => { cx.append(b); if (p.t === "fala" && !primeiro) b.focus({ preventScroll: true }); }); } });
+    feed.append(cx); PASSO[p.t](cx, p, a); cx.append(a.n);
+    if (!primeiro) { cx.scrollIntoView({ behavior: calmo ? "auto" : "smooth", block: "start" }); if (p.t !== "fala") cx.focus({ preventScroll: true }); }
+  };
+  const final = () => {
+    const antes = patente().i, perf = est.erros + est.dicas, e = perf === 0 ? 3 : perf <= 3 ? 2 : 1, total = est.xp + 20, v = G.feitas[id];
+    G.feitas[id] = { xp: Math.max(v?.xp || 0, total), e: Math.max(v?.e || 0, e) }; delete G.meio[id]; const novas = premiar(); salvar(); const pt = patente(), px = proxima();
+    const cx = h("section", { class: "passo fim", tabindex: -1 }, h("h2", {}, px ? "Missão cumprida" : "Caso encerrado"), estrelas(e), h("p", { class: "ganho" }, `${total} XP`), v && v.xp >= total ? h("p", {}, "Seu melhor resultado nesta missão continua valendo.") : null, pt.i > antes ? h("p", { class: "sobe" }, `Nova patente: ${pt.n}`) : null, novas.map(c => h("p", { class: "sobe" }, `Conquista: ${c[1]}`)),
+      h("h3", {}, "O que você aprendeu"), h("dl", { class: "gloss" }, m.g.flatMap(g => [h("dt", {}, g), h("dd", {}, txt("span", GLOSSARIO[g]))])), G.revisar.some(r => r.m === id) ? h("p", {}, "O que você errou volta na Revisão a partir de amanhã, para fixar.") : null,
+      h("div", { class: "linha" }, px ? h("a", { class: "btn forte", href: "#/missao/" + px.id }, "Próxima: " + px.n) : null, h("a", { class: "btn", href: "#/" }, "Ver o mapa")));
+    feed.append(cx); cx.scrollIntoView({ behavior: calmo ? "auto" : "smooth" }); cx.focus({ preventScroll: true });
+  };
+  passo(true);
+}
+
+/* ---------- revisão ---------- */
+function revisao() {
+  const cx = h("div", { class: "folha" }, h("h1", {}, "Revisão")), v = vencidas(); tela.replaceChildren(cx);
+  if (!v.length) { const p = G.revisar.map(r => r.dia).sort()[0]; cx.append(h("p", {}, p ? `Nada para hoje. ${G.revisar.length === 1 ? "Uma pergunta volta" : G.revisar.length + " perguntas voltam"} a partir de ${p.split("-").reverse().slice(0, 2).join("/")}.` : "Quando você errar uma pergunta, ela volta aqui no dia seguinte, depois em 3 e em 7 dias. Lembrar com intervalo fixa melhor do que reler."), h("a", { class: "btn forte", href: "#/" }, "Ir para o mapa")); return; }
+  const r = v[0], m = MISSOES.find(x => x.id === r.m), s = h("section", { class: "passo" }); let errou = false; cx.append(h("p", {}, `${v.length === 1 ? "Uma pergunta" : v.length + " perguntas"} para hoje. Esta é de "${m.n}".`), s);
+  const a = api(s, { erro() { errou = true; }, gasta() {}, fim() { if (errou) { r.n = 0; r.dia = dia(1); } else { G.revistas++; if (r.n >= 2) G.revisar = G.revisar.filter(x => x !== r); else { r.dia = dia([3, 7][r.n]); r.n++; } } if (!G.dias.includes(dia())) G.dias.push(dia()); premiar().forEach(c => avisa("Conquista: " + c[1])); salvar(); s.append(h("button", { type: "button", class: "btn forte segue", onclick: revisao }, vencidas().length ? "Próxima pergunta" : "Terminar")); } });
+  PASSO.quiz(s, m.p[r.i], a); s.append(a.n);
+}
+
+/* ---------- glossário e perfil ---------- */
+function glossario() {
+  const sabe = new Set(MISSOES.filter(m => G.feitas[m.id]).flatMap(m => m.g)), lista = h("dl", { class: "gloss colunas" }), norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const pinta = q => { const t = Object.keys(GLOSSARIO).filter(k => norm(k + " " + GLOSSARIO[k]).includes(norm(q))).sort((a, b) => a.localeCompare(b, "pt")); lista.replaceChildren(...(t.length ? t.map(k => h("div", { class: sabe.has(k) ? "sabe" : "" }, h("dt", {}, k, sabe.has(k) ? svg(ICONE.ok) : null), h("dd", {}, txt("span", GLOSSARIO[k])))) : [h("p", {}, "Nenhum termo encontrado.")])); };
+  tela.replaceChildren(h("div", { class: "folha larga" }, h("h1", {}, "Glossário"), h("p", {}, `Você já encontrou ${sabe.size} de ${Object.keys(GLOSSARIO).length} termos nas missões.`), h("label", { for: "busca", class: "perg" }, "Procurar termo"), h("input", { id: "busca", type: "search", autocomplete: "off", oninput: e => pinta(e.target.value) }), lista)); pinta("");
+}
+function perfil() {
+  const p = patente(), cod = h("textarea", { id: "cod", rows: 3, spellcheck: "false", placeholder: "Cole aqui um código para restaurar" });
+  let arma = false;
+  const zera = h("button", { type: "button", class: "leve perigo", onclick: () => { if (!arma) { arma = true; zera.textContent = "Clique de novo para apagar tudo"; setTimeout(() => { arma = false; zera.textContent = "Apagar meu progresso"; }, 4000); return; } G = structuredClone(VAZIO); salvar(); perfil(); avisa("Progresso apagado."); } }, "Apagar meu progresso");
+  tela.replaceChildren(h("div", { class: "folha larga" }, h("h1", {}, p.n), h("p", {}, p.prox ? `${xp()} XP. Faltam ${p.prox[0] - xp()} para ${p.prox[1]}.` : `${xp()} XP. Você chegou à patente máxima.`), h("div", { class: "barra grande-b" }, h("i", { style: `width:${p.pct}%` })),
+    h("dl", { class: "nums" }, [["Missões", `${Object.keys(G.feitas).length} de ${MISSOES.length}`], ["Estrelas", `${Object.values(G.feitas).reduce((t, f) => t + f.e, 0)} de ${MISSOES.length * 3}`], ["Dias seguidos", seguidos()], ["Revisões certas", G.revistas]].map(([a, b]) => h("div", {}, h("dt", {}, a), h("dd", {}, String(b))))),
+    h("h2", {}, "Conquistas"), h("ul", { class: "conq" }, CONQUISTAS.map(c => h("li", { class: G.conquistas.includes(c[0]) ? "tem" : "" }, svg(G.conquistas.includes(c[0]) ? ICONE.estrela : ICONE.cadeado), h("div", {}, h("strong", {}, c[1]), h("span", {}, c[2]))))),
+    h("h2", {}, "Já sabe o básico?"), h("label", { class: "check" }, h("input", { type: "checkbox", id: "livre", ...(G.livre ? { checked: true } : {}), onchange: e => { G.livre = e.target.checked; salvar(); avisa(G.livre ? "Todas as missões estão abertas." : "As missões voltaram a abrir em ordem."); } }), " Abrir todas as missões, em qualquer ordem"),
+    h("h2", {}, "Levar meu progresso"), h("p", {}, "Tudo fica salvo só neste navegador. Para continuar em outro aparelho, copie o código daqui e cole lá."), h("div", { class: "linha" }, h("button", { type: "button", class: "btn", onclick: async () => { const c = btoa(JSON.stringify(G)); cod.value = c; try { await navigator.clipboard.writeText(c); avisa("Código copiado."); } catch { cod.select(); avisa("Copie o código da caixa."); } } }, "Copiar meu código")), h("label", { for: "cod", class: "perg" }, "Código"), cod,
+    h("div", { class: "linha" }, h("button", { type: "button", class: "btn", onclick: () => { try { const n = valido(JSON.parse(atob(cod.value.trim()))); if (!n) throw 0; G = n; salvar(); perfil(); avisa("Progresso restaurado."); } catch { avisa("Esse código não é válido. Copie de novo, inteiro."); } } }, "Restaurar"), zera)));
+}
+
+/* ---------- rotas ---------- */
+function rota(inicio) {
+  const [, r, a] = location.hash.split("/"); olho?.disconnect();
+  ({ missao: () => missao(a), revisao, glossario, perfil }[r] || mapa)();
+  document.querySelectorAll(".topo nav a").forEach(l => l.getAttribute("href") === (r && r !== "missao" ? "#/" + r : "#/") ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"));
+  document.title = (r === "missao" ? (MISSOES.find(m => m.id === a)?.n || "Mapa") + " | " : "") + "Operação Boto";
+  if (inicio !== true) { scrollTo(0, 0); tela.focus({ preventScroll: true }); }
+}
+addEventListener("hashchange", rota); placar(); rota(true);
