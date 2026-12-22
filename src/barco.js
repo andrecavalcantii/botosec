@@ -1,5 +1,6 @@
 /* Barco regional do Amazonas: casco de madeira, dois conveses, redes e lampiões. */
 import * as T from "three";
+import { fundir } from "./leve.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { madeira } from "./natureza.js";
 export function criarBarco(glow) {
@@ -31,5 +32,5 @@ export function criarBarco(glow) {
   const farol = add(new T.SphereGeometry(.1, 16, 12), luz, 2.5, 3.5, 0); gl(2.55, 3.5, 0, 2.2, "#ffd9a0");
   const l1 = new T.PointLight("#ff9a48", 16, 14, 1.8); l1.position.set(-2, 2.85, 0); const l2 = new T.PointLight("#ffb066", 14, 16, 1.8); l2.position.set(3.4, 2.7, 0); g.add(l1, l2);
   g.userData.anima = t => { const p = fl.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i); p.setZ(i, Math.sin(x * 6 + t * 5) * .1 * -x); } p.needsUpdate = true; fl.computeVertexNormals(); g.children.forEach(o => { if (o.userData.rede !== undefined) o.rotation.z = Math.sin(t * 1.1 + o.userData.rede) * .13; }); farol.visible = true; };
-  g.userData.flag = flag; return g;
+  g.userData.flag = flag; return fundir(g, [flag, ...g.children.filter(o => o.userData.rede !== undefined)]);
 }

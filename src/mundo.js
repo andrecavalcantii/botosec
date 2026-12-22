@@ -3,14 +3,10 @@
    site segue funcionando sem o cenário. */
 import * as T from "three";
 import { Water } from "three/examples/jsm/objects/Water.js";
-import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
-import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
-import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
-import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { semente, normaisAgua, arvore, madeira, brilho, nevoa, anel } from "./natureza.js";
 import { criarBoto } from "./boto.js";
 import { criarBarco } from "./barco.js";
+import { fundir, Pos } from "./leve.js";
 
 const PASSO = 44, N = 14, V = (x, y, z) => new T.Vector3(x, y, z), lerp = T.MathUtils.lerp, clamp = T.MathUtils.clamp, suave = t => t * t * (3 - 2 * t);
 const rioX = u => 13 * Math.sin(u * .52) + 5 * Math.sin(u * 1.13 + 1), ponto = u => V(rioX(u), 0, -u * PASSO), rumo = u => ponto(u + .05).sub(ponto(u - .05)).normalize();
@@ -46,8 +42,8 @@ const CEU = { uniforms: { top: { value: new T.Color() }, mei: { value: new T.Col
       vec3 nc=mix(mei*.42+top*.25,hor*.95+cs*.35,clamp((k-k2)*3.2+.32,0.,1.)*(.35+.65*pow(s,3.)));nc+=raio*vec3(.75,.85,1.1)*pow(k,2.)*2.;c=mix(c,nc,a*.9);}
     c+=raio*vec3(.1,.13,.2);c=mix(nev,c,smoothstep(-.015,.075,v.y));gl_FragColor=vec4(c,1.);}` };
 
-let R, cena, cam, comp, bloom, final, agua, ceu, sky, hemi, solL, barco, boto, pmrem, cenaCeu, arvMats = [], brumas = [], boias = [], chuva, vaga, splash, ondas = [], casaLuz, torreLuz;
-let modo = "mapa", alvoU = -1, u = -1, tempo = 0, ant = 0, envU = 99, raio = 0, proxRaio = 3, mouse = { x: 0, y: 0, sx: 0, sy: 0 }, salto = null, proxSalto = 1.6, ouvinte = null, festa = 0, calmo = false, qual = 1, custo = [], W = 1, A = 1, desl = 0, ligado = false, pontosSp = [];
+let R, cena, cam, pos, agua, ceu, sky, hemi, solL, barco, boto, pmrem, cenaCeu, arvMats = [], brumas = [], boias = [], chuva, vaga, splash, ondas = [], casaLuz, torreLuz;
+let modo = "mapa", alvoU = -1, u = -1, tempo = 0, ant = 0, envU = 99, raio = 0, proxRaio = 3, mouse = { x: 0, y: 0, sx: 0, sy: 0 }, salto = null, proxSalto = 1.6, ouvinte = null, festa = 0, calmo = false, qual = 1, custo = [], aquece = 1, respingo = false, W = 1, A = 1, desl = 0, ligado = false, pontosSp = [];
 const camP = V(0, 3, 10), camO = V(0, 1, -10), tmp = V(0, 0, 0);
 
 function floresta() {
@@ -61,6 +57,7 @@ function floresta() {
   for (const l of [1, -1]) { const p = [], id = [], m = 220; for (let i = 0; i <= m; i++) { const uu = -3 + i / m * (N + 6), c = ponto(uu), n1 = Math.sin(uu * 7.3 + l) * 1.6 + Math.sin(uu * 17.1) * .8; [[16.5 + n1, -.6], [18.5 + n1, .16], [21 + n1, .8 + .3 * Math.sin(uu * 23)], [34, 2.2], [90, 7]].forEach(([d, y]) => p.push(c.x + l * d, y, c.z)); } for (let i = 0; i < m; i++) for (let j = 0; j < 4; j++) { const a = i * 5 + j; id.push(a, a + 1, a + 5, a + 1, a + 6, a + 5); } const g = new T.BufferGeometry(); g.setAttribute("position", new T.Float32BufferAttribute(p, 3)); g.setIndex(id); g.computeVertexNormals(); cena.add(new T.Mesh(g, new T.MeshStandardMaterial({ color: "#17110c", roughness: .95, envMapIntensity: .25, side: T.DoubleSide }))); }
 }
 function casas(glow) {
+  const vila = new T.Group();
   const r = semente(41), mad = ["#7f6a50", "#6f7f7a", "#8a5a44"].map((c, i) => new T.MeshStandardMaterial({ map: madeira(c, i + 20), roughness: .9 })), zinco = new T.MeshStandardMaterial({ color: "#5d5a55", roughness: .5, metalness: .55 }); casaLuz = new T.MeshBasicMaterial({ color: "#ff9f45" });
   const fr = new T.MeshStandardMaterial({ color: "#2b221a", roughness: .9 }), bx = (g, w, h, d, m, x, y, z, rz = 0) => { const o = new T.Mesh(new T.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rz; g.add(o); return o; };
   [[-.35, 1], [.25, 1], [.62, -1], [1.6, -1], [2.3, 1], [2.55, 1], [3.6, -1], [5.4, 1], [7.4, -1], [8.8, 1], [11.5, -1], [12.2, 1], [12.45, 1], [12.8, -1]].forEach(([uu, l]) => {
@@ -70,12 +67,13 @@ function casas(glow) {
     const tri = new T.Shape([new T.Vector2(-D / 2, 0), new T.Vector2(D / 2, 0), new T.Vector2(0, .95)]); for (const s of [1, -1]) { const o = new T.Mesh(new T.ShapeGeometry(tri), m); o.material.side = T.DoubleSide; o.rotation.y = Math.PI / 2; o.position.set(s * w / 2, 3.44, 0); g.add(o); }
     for (const z of [-.85, .85]) { bx(g, .06, .92, .92, fr, w / 2 + .01, 2.55, z); bx(g, .06, .76, .76, casaLuz, w / 2 + .03, 2.55, z); bx(g, .07, .8, .05, fr, w / 2 + .05, 2.55, z); bx(g, .07, .05, .8, fr, w / 2 + .05, 2.55, z); }
     for (let i = 0; i < 4; i++) bx(g, .06, 1.9, .06, fr, w / 2 + 1.3, 2.4, -D / 2 + .1 + i * (D - .2) / 3); bx(g, .05, .06, D, fr, w / 2 + 1.3, 2.1, 0);
-    const s = new T.Sprite(new T.SpriteMaterial({ map: glow, color: "#ff9a40", blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: .5 })); s.position.set(w / 2 + .5, 2.6, 0); s.scale.setScalar(6); g.add(s); cena.add(g);
+    const s = new T.Sprite(new T.SpriteMaterial({ map: glow, color: "#ff9a40", blending: T.AdditiveBlending, transparent: true, depthWrite: false, opacity: .5 })); s.position.set(w / 2 + .5, 2.6, 0); s.scale.setScalar(6.9); s.position.applyMatrix4((g.updateMatrixWorld(), g.matrixWorld)); cena.add(s); vila.add(g);
   });
+  cena.add(fundir(vila));
   // torre de rádio, no capítulo de redes
   const p = ponto(4.75), tor = new T.Group(), aco = new T.MeshStandardMaterial({ color: "#a33a2c", roughness: .5, metalness: .4 }), barra = (a, b, e) => { const d = b.clone().sub(a), m = new T.Mesh(new T.CylinderGeometry(e, e, d.length(), 6), aco); m.position.copy(a).addScaledVector(d, .5); m.quaternion.setFromUnitVectors(V(0, 1, 0), d.normalize()); tor.add(m); };
   const cant = (k, y) => { const s = lerp(1.6, .25, y / 30), a = k * 1.5708 + .785; return V(Math.cos(a) * s, y, Math.sin(a) * s); }; for (let y = 0; y < 30; y += 2.5) for (let k = 0; k < 4; k++) { barra(cant(k, y), cant(k, y + 2.5), .07); barra(cant(k, y), cant(k + 1, y + 2.5), .035); barra(cant(k, y + 2.5), cant(k + 1, y + 2.5), .035); }
-  torreLuz = new T.Sprite(new T.SpriteMaterial({ map: glow, color: "#ff2a1a", blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); torreLuz.position.y = 30.6; torreLuz.scale.setScalar(5); tor.add(torreLuz); tor.position.set(p.x + 21, .6, p.z); cena.add(tor);
+  torreLuz = new T.Sprite(new T.SpriteMaterial({ map: glow, color: "#ff2a1a", blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false })); torreLuz.position.y = 30.6; torreLuz.scale.setScalar(5); tor.add(torreLuz); fundir(tor); tor.position.set(p.x + 21, .6, p.z); cena.add(tor);
 }
 const ESTADO = { feita: "#4dffb0", atual: "#ffc13a", aberta: "#ffe2a0", presa: "#ff3a2a" };
 function criarBoias(glow) {
@@ -83,7 +81,7 @@ function criarBoias(glow) {
   for (let i = 0; i < N; i++) {
     const g = new T.Group(), a = (geo, m, y, x = 0, z = 0) => { const o = new T.Mesh(geo, m); o.position.set(x, y, z); g.add(o); return o; }; a(corpo, verm, 0); a(torre, br, 1.1); a(new T.CylinderGeometry(.285, .315, .34, 32), verm, 1.05); a(new T.CylinderGeometry(.27, .27, .05, 24), aco, 1.78); a(new T.CylinderGeometry(.27, .2, .07, 24), aco, 2.3); a(new T.TorusGeometry(.97, .05, 10, 48), br, .14).rotation.x = Math.PI / 2;
     for (let k = 0; k < 5; k++) a(new T.CylinderGeometry(.014, .014, .5, 6), aco, 2.04, Math.cos(k * 1.257) * .24, Math.sin(k * 1.257) * .24);
-    const m = new T.MeshBasicMaterial(), l = a(lamp, m, 2.03), s = new T.Sprite(new T.SpriteMaterial({ map: glow, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); s.position.y = 2.03; g.add(s); g.scale.setScalar(1.25);
+    const m = new T.MeshBasicMaterial(), l = a(lamp, m, 2.03), s = new T.Sprite(new T.SpriteMaterial({ map: glow, blending: T.AdditiveBlending, transparent: true, depthWrite: false })); s.position.y = 2.03; g.add(s); fundir(g, [l]); g.scale.setScalar(1.25);
     const p = ponto(i), d = rumo(i), lado = i % 2 ? 1 : -1; g.position.set(p.x - d.z * lado * 6.2, 0, p.z + d.x * lado * 6.2); cena.add(g); boias.push({ g, m, s, l, est: "presa", i });
   }
 }
@@ -97,7 +95,7 @@ function particulas(glow) {
   const an = anel(); for (let i = 0; i < 8; i++) { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map: an, transparent: true, depthWrite: false, opacity: 0 })); m.rotation.x = -Math.PI / 2; m.position.y = .05; cena.add(m); ondas.push({ m, t: 9 }); }
   const nv = nevoa(); for (let i = 0; i < 46; i++) { const uu = -1 + i / 45 * (N + 2), c = ponto(uu), m = new T.Sprite(new T.SpriteMaterial({ map: nv, transparent: true, depthWrite: false, opacity: 0 })); m.position.set(c.x + (r() - .5) * 34, 1.3 + r() * 2.2, c.z); m.scale.set(30 + r() * 22, 5 + r() * 5, 1); m.userData = { x: m.position.x, f: r() * 9 }; cena.add(m); brumas.push(m); }
 }
-let ip = 0; function agita(x, z, n, f) { const p = splash.geometry.attributes.position; for (let i = 0; i < n; i++) { const o = pontosSp[ip], a = Math.random() * 6.283, s = Math.random() * f * .5; o.v.set(Math.cos(a) * s, (.5 + Math.random()) * f, Math.sin(a) * s); o.vivo = 1.6; p.setXYZ(ip, x + Math.cos(a) * .25, .05, z + Math.sin(a) * .25); ip = (ip + 1) % pontosSp.length; } const w = ondas.reduce((a, b) => a.t > b.t ? a : b); w.t = 0; w.m.position.set(x, .05, z); }
+let ip = 0; function agita(x, z, n, f) { respingo = true; const p = splash.geometry.attributes.position; for (let i = 0; i < n; i++) { const o = pontosSp[ip], a = Math.random() * 6.283, s = Math.random() * f * .5; o.v.set(Math.cos(a) * s, (.5 + Math.random()) * f, Math.sin(a) * s); o.vivo = 1.6; p.setXYZ(ip, x + Math.cos(a) * .25, .05, z + Math.sin(a) * .25); ip = (ip + 1) % pontosSp.length; } const w = ondas.reduce((a, b) => a.t > b.t ? a : b); w.t = 0; w.m.position.set(x, .05, z); }
 
 function pular(perto) {
   const b = barco.position, d = rumo(u), l = V(-d.z, 0, d.x), k = Math.random();
@@ -131,18 +129,18 @@ function ambiente() {
 }
 function quadro(agora) {
   if (!ligado) return; requestAnimationFrame(quadro); if (document.hidden) { ant = agora; return; }
-  const bruto = agora - ant; if (modo === "missao" && bruto < 30) return; // dentro da missão, metade dos quadros: sobra máquina para o resto
-  ant = agora; passo(Math.min(.05, bruto / 1000)); if (bruto < 400) { custo.push(bruto); if (custo.length > 50) { const m = custo.sort((a, b) => a - b)[25], lim = modo === "missao" ? 52 : 27; if (m > lim && qual > .5) { qual = Math.max(.5, qual - .15); medir(); } custo = []; } }
+  const bruto = agora - ant; if (modo === "missao" && bruto < 12) return; // em telas de 120 Hz, a missão roda a 60
+  ant = agora; passo(Math.min(.05, bruto / 1000)); if (bruto < 400) { custo.push(bruto); if (custo.length > 60) { const o = custo.sort((a, b) => a - b); /* abaixo de 60 por segundo, ou irregular: baixa a resolução */ if (aquece) aquece--; else if ((o[30] > 19 || o[50] > 26) && qual > .5) { qual = Math.max(.5, qual - .15); medir(); aquece = 1; } custo = []; } }
 }
 function passo(dt) {
   const parado = calmo && modo !== "mapa"; tempo += calmo ? dt * .35 : dt; u += (alvoU - u) * (calmo ? 1 : 1 - Math.exp(-dt * (Math.abs(alvoU - u) > 2 ? 2.2 : 3.2))); mouse.sx += (mouse.x - mouse.sx) * Math.min(1, dt * 2.5); mouse.sy += (mouse.y - mouse.sy) * Math.min(1, dt * 2.5); hora(u);
   raio *= Math.exp(-dt * 7); if (H.chu > .3 && !calmo) { proxRaio -= dt; if (proxRaio < 0) { raio = .8 + Math.random() * .7; proxRaio = Math.random() < .35 ? .16 : 5 + Math.random() * 8; } }
   const recuo = .24, uu = u - recuo, p = ponto(uu), d = rumo(uu); barco.position.set(p.x, .04 + Math.sin(tempo * .9) * .05, p.z); barco.rotation.set(0, Math.atan2(-d.z, d.x), 0); barco.rotateX(Math.sin(tempo * .7) * .018 * (1 + H.chu * 2)); barco.rotateZ(Math.sin(tempo * .55 + 1) * .01 * (1 + H.chu * 2)); barco.userData.anima(tempo);
-  if (!calmo) moverBoto(dt); const sp = splash.geometry.attributes.position; pontosSp.forEach((o, i) => { if (o.vivo <= 0) return; o.vivo -= dt; o.v.y -= 9.8 * dt; const y = sp.getY(i) + o.v.y * dt; if (y < -.1) { o.vivo = 0; sp.setY(i, -50); } else sp.setXYZ(i, sp.getX(i) + o.v.x * dt, y, sp.getZ(i) + o.v.z * dt); }); sp.needsUpdate = true; splash.material.color.copy(H.hor).lerp(new T.Color("#fff"), .45); ondas.forEach(o => { o.t += dt; o.m.material.opacity = Math.max(0, .5 - o.t * .2); o.m.scale.setScalar(1 + o.t * 3.2); o.m.visible = o.t < 2.5; });
+  if (!calmo) moverBoto(dt); const sp = splash.geometry.attributes.position; if (respingo) { respingo = false; pontosSp.forEach((o, i) => { if (o.vivo <= 0) return; respingo = true; o.vivo -= dt; o.v.y -= 9.8 * dt; const y = sp.getY(i) + o.v.y * dt; if (y < -.1) { o.vivo = 0; sp.setY(i, -50); } else sp.setXYZ(i, sp.getX(i) + o.v.x * dt, y, sp.getZ(i) + o.v.z * dt); }); sp.needsUpdate = true; } splash.material.color.copy(H.hor).lerp(new T.Color("#fff"), .45); ondas.forEach(o => { o.t += dt; o.m.material.opacity = Math.max(0, .5 - o.t * .2); o.m.scale.setScalar(1 + o.t * 3.2); o.m.visible = o.t < 2.5; });
   boias.forEach(b => { const f = tempo * .9 + b.i * 2; b.g.position.y = Math.sin(f) * .09; b.g.rotation.set(Math.sin(f * .8) * .07, 0, Math.cos(f * .7) * .07); const c = ESTADO[b.est], pisca = b.est === "presa" ? .5 : b.est === "atual" ? .75 + .45 * Math.sin(tempo * 3.2) : .9, ganho = festa > 0 && b.i === Math.round(u) ? 1 + festa * 2 : 1; b.m.color.set(c).multiplyScalar(3.4 * pisca * ganho); b.s.material.color.set(c); b.s.material.opacity = (b.est === "presa" ? .28 : .75) * pisca; b.s.scale.setScalar((b.est === "atual" ? 6 : 4) * ganho); b.g.visible = Math.abs(b.i - u) < 6; });
-  festa = Math.max(0, festa - dt * .5); torreLuz.material.opacity = Math.pow(Math.max(0, Math.sin(tempo * 1.6)), 3); vaga.material.uniforms.t.value = tempo; vaga.visible = u > .8 && u < 8.3; chuva.material.uniforms.t.value = tempo; camera(dt); chuva.material.uniforms.c.value.copy(cam.position); sky.position.copy(cam.position); agua.position.set(cam.position.x, 0, cam.position.z); agua.material.uniforms.time.value = tempo * .42; ambiente(); final.uniforms.t.value = tempo % 10; comp.render(); if (ouvinte && modo === "mapa") ouvinte(u);
+  festa = Math.max(0, festa - dt * .5); torreLuz.material.opacity = Math.pow(Math.max(0, Math.sin(tempo * 1.6)), 3); vaga.material.uniforms.t.value = tempo; vaga.visible = u > .8 && u < 8.3; chuva.material.uniforms.t.value = tempo; camera(dt); chuva.material.uniforms.c.value.copy(cam.position); sky.position.copy(cam.position); agua.position.set(cam.position.x, 0, cam.position.z); agua.material.uniforms.time.value = tempo * .42; ambiente(); pos.desenha(cena, cam, tempo % 10); if (ouvinte && modo === "mapa") ouvinte(u);
 }
-function medir() { W = innerWidth; A = innerHeight; const pr = Math.min(devicePixelRatio || 1, modo === "missao" ? 1.25 : 1.75) * qual; cam.aspect = W / A; cam.fov = W / A < .8 ? 54 : 42; cam.updateProjectionMatrix(); R.setPixelRatio(pr); R.setSize(W, A, false); comp.setPixelRatio(pr); comp.setSize(W, A); vaga.material.uniforms.h.value = A * pr; }
+function medir() { W = innerWidth; A = innerHeight; const pr = Math.min(devicePixelRatio || 1, 1.6) * qual; cam.aspect = W / A; cam.fov = W / A < .8 ? 54 : 42; cam.updateProjectionMatrix(); R.setPixelRatio(pr); R.setSize(W, A, false); pos.tamanho(Math.floor(W * pr), Math.floor(A * pr), pr > 1.3 || qual < .7 ? 2 : 4); vaga.material.uniforms.h.value = A * pr; }
 
 window.Mundo = {
   ok: false,
@@ -150,20 +148,19 @@ window.Mundo = {
     try { R = new T.WebGLRenderer({ canvas: cv, antialias: false, powerPreference: "high-performance" }); } catch { return false; }
     calmo = matchMedia("(prefers-reduced-motion: reduce)").matches; R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = 1.12; R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
     cena = new T.Scene(); cena.fog = new T.FogExp2("#000", .008); cam = new T.PerspectiveCamera(42, 1, .1, 900); const glow = brilho(); hora(-1);
-    ceu = new T.ShaderMaterial(CEU); sky = new T.Mesh(new T.SphereGeometry(400, 48, 24), ceu); sky.renderOrder = -1; sky.frustumCulled = false; cena.add(sky); cenaCeu = new T.Scene(); cenaCeu.add(new T.Mesh(new T.SphereGeometry(20, 32, 16), ceu)); pmrem = new T.PMREMGenerator(R);
+    ceu = new T.ShaderMaterial(CEU); sky = new T.Mesh(new T.SphereGeometry(400, 48, 24), ceu); sky.renderOrder = 1; /* depois da mata: não pinta céu onde há árvore */ sky.frustumCulled = false; cena.add(sky); cenaCeu = new T.Scene(); cenaCeu.add(new T.Mesh(new T.SphereGeometry(20, 32, 16), ceu)); pmrem = new T.PMREMGenerator(R);
     hemi = new T.HemisphereLight(); solL = new T.DirectionalLight(); solL.castShadow = true; solL.shadow.mapSize.set(1024, 1024); Object.assign(solL.shadow.camera, { left: -9, right: 9, top: 9, bottom: -9, near: 10, far: 70 }); solL.shadow.bias = -.0006; solL.shadow.normalBias = .03; cena.add(hemi, solL, solL.target);
     agua = new Water(new T.PlaneGeometry(700, 700), { textureWidth: 640, textureHeight: 640, waterNormals: normaisAgua(), sunDirection: V(0, 1, 0), sunColor: 0xffffff, waterColor: 0x050807, distortionScale: 1.5, fog: true }); agua.rotation.x = -Math.PI / 2;
     /* o rio Negro é um espelho escuro: tira o cinza que a água padrão soma,
        e estica o reflexo na vertical, como água calma faz */
     let fs = agua.material.fragmentShader; for (const [a, b] of [["vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight", "reflectionSample * 0.94 + specularLight * 0.6"], ["float rf0 = 0.3;", "float rf0 = 0.16;"], ["vec2 distortion = surfaceNormal.xz * ( 0.001 + 1.0 / distance ) * distortionScale;", "vec2 distortion = surfaceNormal.xz * vec2( 0.45, 1.5 ) * ( 0.004 + 0.32 / ( 1.0 + distance * 0.22 ) ) * distortionScale;"]]) { if (!fs.includes(a)) throw new Error("água: " + a); fs = fs.replace(a, b); } agua.material.fragmentShader = fs; agua.material.uniforms.size.value = 5.5; cena.add(agua);
     floresta(); casas(glow); criarBoias(glow); particulas(glow); barco = criarBarco(glow); cena.add(barco); boto = criarBoto(); boto.scale.setScalar(1.05); boto.visible = false; cena.add(boto);
-    comp = new EffectComposer(R, new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples: 4 })); comp.addPass(new RenderPass(cena, cam)); bloom = new UnrealBloomPass(new T.Vector2(512, 512), .42, .75, .92); comp.addPass(bloom); comp.addPass(new OutputPass());
-    final = new ShaderPass({ uniforms: { tDiffuse: { value: null }, t: { value: 0 } }, vertexShader: "varying vec2 v;void main(){v=uv;gl_Position=vec4(position.xy,0.,1.);}", fragmentShader: "uniform sampler2D tDiffuse;uniform float t;varying vec2 v;float h(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233))+t)*43758.5453);}void main(){vec4 c=texture2D(tDiffuse,v);float d=distance(v,vec2(.5));c.rgb*=1.-smoothstep(.42,.95,d)*.6;c.rgb+=(h(gl_FragCoord.xy)-.5)*.028;gl_FragColor=c;}" }); comp.addPass(final);
+    pos = new Pos(R);
     barco.position.copy(ponto(-1.24)); medir(); addEventListener("resize", medir); addEventListener("pointermove", e => { if (e.pointerType === "mouse") { mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / A * 2 - 1; } }, { passive: true }); cv.addEventListener("webglcontextlost", () => { ligado = false; window.Mundo.ok = false; dispatchEvent(new Event("mundo-caiu")); });
-    const c = calmo; calmo = true; passo(.016); calmo = c; ligado = true; this.ok = true; requestAnimationFrame(t => { ant = t; quadro(t); }); return true;
+    const c = calmo; calmo = true; /* primeiro quadro com tudo à mostra: prepara a placa de vídeo agora, e não no meio da viagem */ boto.position.copy(barco.position); hora(10); boto.visible = chuva.visible = vaga.visible = true; boias.forEach(b => b.g.visible = true); const corta = []; cena.traverse(o => { if (o.frustumCulled) { corta.push(o); o.frustumCulled = false; } }); pos.desenha(cena, cam, 0); corta.forEach(o => o.frustumCulled = true); boto.visible = false; passo(.016); calmo = c; ligado = true; this.ok = true; requestAnimationFrame(t => { ant = t; quadro(t); }); return true;
   },
-  mapa(fn) { ouvinte = fn; modo = "mapa"; if (R) medir(); },
-  missao(i) { modo = "missao"; ouvinte = null; alvoU = i; if (R) medir(); },
+  mapa(fn) { ouvinte = fn; modo = "mapa"; },
+  missao(i) { modo = "missao"; ouvinte = null; alvoU = i; },
   ir(v) { alvoU = clamp(v, -1, N - .6); }, estados(l) { l.forEach((e, i) => { if (boias[i]) boias[i].est = e; }); },
   /* posição de uma boia na tela, para prender o nome dela */
   tela(i) { const b = boias[i]; tmp.copy(b.g.position); tmp.y = 3.9; const dist = tmp.distanceTo(cam.position), q = tmp.project(cam); return { x: (q.x + 1) / 2 * W, y: (1 - q.y) / 2 * A, z: q.z, dist, du: i - u }; },
