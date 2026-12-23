@@ -44,5 +44,20 @@ export function madeira(cor, sem = 3) {
   const t = tex(c); t.wrapS = t.wrapT = T.RepeatWrapping; return t;
 }
 export function brilho() { const [c, g] = tela(128, 128), d = g.createRadialGradient(64, 64, 0, 64, 64, 64); d.addColorStop(0, "rgba(255,255,255,1)"); d.addColorStop(.18, "rgba(255,255,255,.42)"); d.addColorStop(.5, "rgba(255,255,255,.08)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 128, 128); return tex(c); }
-export function nevoa() { const [c, g] = tela(512, 256), r = semente(5); for (let i = 0; i < 90; i++) { const x = 90 + r() * 332, y = 128 + (r() - .5) * 90, s = 30 + r() * 60, d = g.createRadialGradient(x, y, 0, x, y, s); d.addColorStop(0, "rgba(255,255,255,.07)"); d.addColorStop(1, "rgba(255,255,255,0)"); g.fillStyle = d; g.fillRect(0, 0, 512, 256); } return tex(c); }
+/* névoa rente à água: faixas em pé, viradas para a câmera, com desenho de ruído em
+   movimento. Some perto da água, nas pontas e perto da câmera, para nunca mostrar corte. */
+export function nevoa(ponto, n) {
+  const q = 54, r = semente(5), g = new T.InstancedBufferGeometry(), base = new T.PlaneGeometry(1, 1), c = new Float32Array(q * 3), k = new Float32Array(q * 3); g.index = base.index; g.attributes.position = base.attributes.position; g.attributes.uv = base.attributes.uv; g.instanceCount = q;
+  for (let i = q - 1, j = 0; i >= 0; i--, j++) { const p = ponto(-1 + i / (q - 1) * (n + 2.5)); c.set([p.x + (r() - .5) * 26, 0, p.z], j * 3); k.set([34 + r() * 26, 3.2 + r() * 3.4, r() * 50], j * 3); } // de longe para perto
+  g.setAttribute("c", new T.InstancedBufferAttribute(c, 3)); g.setAttribute("k", new T.InstancedBufferAttribute(k, 3));
+  const m = new T.Mesh(g, new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { t: { value: 0 }, a: { value: 0 }, cor: { value: new T.Color() } },
+    vertexShader: `attribute vec3 c,k;uniform float t;varying vec2 v;varying float d,f,vx;
+    void main(){vx=uv.x;f=k.z;vec3 p=c;p.x+=sin(t*.05+k.z)*5.;vec2 w=normalize(cameraPosition.xz-p.xz);p.xz+=vec2(w.y,-w.x)*position.x*k.x;p.y=uv.y*k.y;d=distance(cameraPosition,p);v=vec2(uv.x*k.x/k.y*.5,uv.y);gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`,
+    fragmentShader: `uniform float t,a;uniform vec3 cor;varying vec2 v;varying float d,f,vx;
+    float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+    float n(vec2 p){vec2 i=floor(p),q=fract(p);q=q*q*(3.-2.*q);return mix(mix(h(i),h(i+vec2(1,0)),q.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),q.x),q.y);}
+    void main(){vec2 p=vec2(v.x*.8+f+t*.02,v.y*1.3+f-t*.012);float r=n(p)*.55+n(p*2.1+t*.02)*.3+n(p*4.3)*.15;
+      float o=smoothstep(.28,.78,r)*smoothstep(0.,.22,v.y)*pow(clamp(1.-v.y,0.,1.),1.4)*smoothstep(0.,.3,vx)*(1.-smoothstep(.7,1.,vx))*smoothstep(20.,52.,d)*(1.-smoothstep(160.,330.,d));
+      gl_FragColor=vec4(cor,clamp(o*a,0.,1.));}` })); m.frustumCulled = false; m.renderOrder = 2; return m;
+}
 export function anel() { const [c, g] = tela(128, 128); for (const [r, a] of [[58, .5], [44, .3], [30, .2]]) { g.strokeStyle = `rgba(255,255,255,${a})`; g.lineWidth = 4; g.beginPath(); g.arc(64, 64, r, 0, 6.283); g.stroke(); } return tex(c); }
