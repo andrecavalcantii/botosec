@@ -10,9 +10,9 @@ const PI = Math.PI, TEAL = "#17606b", CREME = "#efe6d0", OURO = "#e2a52b";
 /* pintura num canvas; refaz quando a letra do site termina de carregar */
 function pintura(w, h, pinta) {
   const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"), t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8;
-  const faz = () => { g.clearRect(0, 0, w, h); pinta(g, w, h); t.needsUpdate = true; }; faz(); document.fonts?.load("400 60px Rakkas").then(faz, () => {}); return t;
+  const faz = () => { g.clearRect(0, 0, w, h); pinta(g, w, h); t.needsUpdate = true; }; faz(); document.fonts?.load("800 60px Figtree").then(faz, () => {}); return t;
 }
-const nome = (linhas, w, h) => pintura(w, h, g => { g.textAlign = "center"; g.textBaseline = "middle"; linhas.forEach(([s, tam, y, cor]) => { g.font = `400 ${tam}px Rakkas, Georgia, serif`; g.lineJoin = "round"; g.lineWidth = tam * .1; g.strokeStyle = OURO; g.strokeText(s, w / 2 + tam * .035, y + tam * .035); g.fillStyle = cor; g.fillText(s, w / 2, y); }); });
+const nome = (linhas, w, h) => pintura(w, h, g => { g.textAlign = "center"; g.textBaseline = "middle"; linhas.forEach(([s, tam, y, cor]) => { g.font = `800 ${tam * .84}px Figtree, system-ui, sans-serif`; g.lineJoin = "round"; g.lineWidth = tam * .1; g.strokeStyle = OURO; g.strokeText(s, w / 2 + tam * .035, y + tam * .035); g.fillStyle = cor; g.fillText(s, w / 2, y); }); });
 /* janela acesa: luz de dentro, cortina e caixilho. Numa delas alguém de chapéu espia */
 const janela = vulto => pintura(192, 192, (g, w, h) => {
   const d = g.createRadialGradient(w * .5, h * .3, 8, w * .5, h * .45, w * .8); d.addColorStop(0, "#ffd890"); d.addColorStop(.5, "#e8983f"); d.addColorStop(1, "#7c3d17"); g.fillStyle = d; g.fillRect(0, 0, w, h);
