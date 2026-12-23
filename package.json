@@ -2,8 +2,8 @@
   "name": "operacao-boto",
   "private": true,
   "scripts": {
-    "build": "esbuild src/mundo.js --bundle --minify --format=iife --target=es2022 --outfile=js/mundo.js",
-    "teste": "node tests/conteudo.js"
+    "build": "esbuild src/mundo.js --bundle --minify --format=iife --target=es2022 --outfile=js/mundo.js && node tests/versao.js",
+    "teste": "node tests/conteudo.js && node tests/versao.js --confere"
   },
   "devDependencies": {
     "esbuild": "^0.24.0",
