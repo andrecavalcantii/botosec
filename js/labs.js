@@ -108,7 +108,7 @@ const LABS = {
     const mural = h("ul", { class: "mural" }, d.recados.map(([a, t]) => h("li", {}, h("strong", {}, a), " ", t))), t = h("input", { id: "xs", autocomplete: "off", spellcheck: "false", placeholder: "Escreva um recado" }), ec = h("input", { type: "checkbox", id: "esc" });
     const f = h("form", { class: "linha", onsubmit: ev => { ev.preventDefault(); const v = t.value.trim(); if (!v) return; const roda = /<script[\s>]/i.test(v) || /<\w+[^>]*\son\w+\s*=/i.test(v), tag = /<\/?[a-z][^>]*>/i.test(v), li = h("li", {}, h("strong", {}, "Você"), " "); let fim = false;
       if (ec.checked) { li.append(v); if (roda) { fim = m.marca(3); api.nota("O mural trocou `<` por `&lt;`. O navegador mostra o código como texto e não executa nada.", true); } }
-      else if (roda) { li.append(h("span", { class: "ruim" }, "código executado no navegador de quem abriu o mural")); fim = m.marca(2); api.nota("Num site real, esse código rodaria no navegador de **cada pessoa** que abrisse o mural, e poderia usar a sessão dela. Aqui a execução é só simulada.", true); }
+      else if (roda) { li.append(h("span", { class: "ruim" }, "código executado no navegador de quem abriu o mural")); fim = m.marca(2); api.nota("Num site real, esse código rodaria no navegador de cada pessoa que abrisse o mural e poderia usar a sessão dela. Aqui a execução é só simulada.", true); }
       else { const b = v.match(/^(.*?)<(b|i|u|h1)>(.*?)<\/\2>(.*)$/i); if (b) { li.append(b[1], h(b[2].toLowerCase(), {}, b[3]), b[4]); fim = m.marca(1); api.nota("As letras mudaram e as marcas `<b>` sumiram. O mural tratou seu texto como **código HTML**.", true); } else { li.append(tag ? v.replace(/<[^>]*>/g, "") : v); if (!tag) fim = m.marca(0); } }
       mural.append(li); mural.scrollTop = 1e6; t.value = ""; if (fim) api.fim(); } }, t, h("button", { class: "btn" }, "Publicar"));
     cx.append(mural, f, h("label", { class: "check" }, ec, " Escapar o texto antes de mostrar"), m.el);
@@ -119,7 +119,7 @@ const LABS = {
     const sel = new Set(), li = d.eventos.map((e, i) => h("li", {}, h("button", { type: "button", "aria-pressed": "false", onclick: ev => { sel.has(i) ? sel.delete(i) : sel.add(i); ev.currentTarget.setAttribute("aria-pressed", sel.has(i)); } }, h("time", {}, e.h), h("span", {}, e.x))));
     cx.append(h("ul", { class: "eventos" }, li), h("button", { type: "button", class: "btn", onclick: () => {
       const falso = [...sel].find(i => !d.eventos[i].ruim), falta = d.eventos.findIndex((e, i) => e.ruim && !sel.has(i));
-      if (falso == null && falta < 0) { api.nota("Análise certa. Juntos, esses eventos contam uma história: um programa escondido acordou, chamou o servidor do Boto, leu os clientes e mandou tudo para fora.", true); return api.fim(); } api.erro();
+      if (falso == null && falta < 0) { api.nota("Isso mesmo. Um programa escondido acordou, chamou o servidor do Boto, leu os clientes e mandou tudo para fora.", true); return api.fim(); } api.erro();
       api.nota(falso != null ? `O evento das **${d.eventos[falso].h}** tem explicação: ${d.eventos[falso].exp}` : `Ainda falta coisa. Dica: ${d.eventos[falta].exp}`, false);
     } }, "Enviar análise"));
   },
