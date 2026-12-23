@@ -100,14 +100,14 @@ let ip = 0; function agita(x, z, n, f) { respingo = true; const p = splash.geome
 
 function pular(perto) {
   const b = barco.position, d = rumo(u), l = V(-d.z, 0, d.x), k = Math.random();
-  if (perto) salto = { t: 0, o: b.clone().addScaledVector(d, perto.f).addScaledVector(l, perto.l), d: d.clone().multiplyScalar(.42).addScaledVector(l, .92).normalize(), dur: 2.15, alt: perto.alt || 1.75 };
+  if (perto) salto = { t: 0, o: b.clone().addScaledVector(d, perto.f).addScaledVector(l, perto.l), d: d.clone().multiplyScalar(.42).addScaledVector(l, .92).normalize(), dur: 2.15, alt: perto.alt || 1.75, vira: -.42 /* três quartos: mostra o rosto e a cauda */ };
   else salto = { t: 0, o: b.clone().addScaledVector(d, 4 + k * 5).addScaledVector(l, (Math.random() > .5 ? 1 : -1) * (4.7 + k * .5)), d: d.clone(), dur: 2, alt: 1.5 };
 }
 function moverBoto(dt) {
   if (!salto) { boto.visible = false; proxSalto -= dt; if (proxSalto < 0) { const hero = modo === "mapa" && u < -.55, est = W / A < .8; pular(hero ? (est ? { f: 3.6, l: 3.7, alt: 1.6 } : { f: 4.6, l: 5.4, alt: 2 }) : modo === "missao" ? { f: 2.4, l: 4.4, alt: 1.5 } : null); proxSalto = hero ? 2.4 : 6 + Math.random() * 6; } return; }
   salto.t += dt / salto.dur; const s = salto.t; if (s >= 1) { salto = null; boto.visible = false; return; }
   boto.visible = true; const L = 5.4, x = (s - .5) * L, y = -1.15 + (salto.alt + 1.15) * (1 - Math.pow(s * 2 - 1, 2)), ang = Math.atan2(-(salto.alt + 1.15) * 4 * (s * 2 - 1), L); boto.position.copy(salto.o).addScaledVector(salto.d, x); boto.position.y = y;
-  boto.rotation.set(0, Math.atan2(-salto.d.z, salto.d.x), 0); boto.rotateZ(ang); boto.rotateX(Math.sin(s * 3.14) * .25); boto.userData.nada(-.3 * Math.sin(s * Math.PI) + Math.sin(s * 15) * .09);
+  boto.rotation.set(0, Math.atan2(-salto.d.z, salto.d.x) + (salto.vira || 0), 0); boto.rotateZ(ang); boto.rotateX(Math.sin(s * 3.14) * (salto.vira ? -.16 : .25)); boto.userData.nada(-.3 * Math.sin(s * Math.PI) + Math.sin(s * 15) * .09);
   for (const [k, q, n, f] of [["a", .17, 70, 3.4], ["b", .3, 30, 2.2], ["c", .8, 110, 4.2], ["e", .9, 60, 3]]) if (s > q && !salto[k]) { salto[k] = 1; tmp.copy(salto.o).addScaledVector(salto.d, (q - .5) * L + (q < .5 ? .5 : .7)); agita(tmp.x, tmp.z, n, f); }
 }
 function camera(dt) {
@@ -161,7 +161,7 @@ window.Mundo = {
     /* o rio Negro é um espelho escuro: tira o cinza que a água padrão soma,
        e estica o reflexo na vertical, como água calma faz */
     let fs = agua.material.fragmentShader; for (const [a, b] of [["vec3( 0.1 ) + reflectionSample * 0.9 + reflectionSample * specularLight", "reflectionSample * 0.94 + specularLight * 0.6"], ["float rf0 = 0.3;", "float rf0 = 0.16;"], ["vec2 distortion = surfaceNormal.xz * ( 0.001 + 1.0 / distance ) * distortionScale;", "vec2 distortion = surfaceNormal.xz * vec2( 0.45, 1.5 ) * ( 0.004 + 0.32 / ( 1.0 + distance * 0.22 ) ) * distortionScale;"]]) { if (!fs.includes(a)) throw new Error("água: " + a); fs = fs.replace(a, b); } agua.material.fragmentShader = fs; agua.material.uniforms.size.value = 5.5; cena.add(agua);
-    floresta(); casas(glow); criarBoias(glow); particulas(glow); barco = criarBarco(glow); central = equiparBarco(barco); cena.add(barco); marcos = criarMarcos(ponto, rumo, glow); mira = criarMira(); cena.add(mira, ...marcos); boto = criarBoto(); boto.scale.setScalar(1.05); boto.visible = false; cena.add(boto);
+    floresta(); casas(glow); criarBoias(glow); particulas(glow); barco = criarBarco(glow); central = equiparBarco(barco); cena.add(barco); marcos = criarMarcos(ponto, rumo, glow); mira = criarMira(); cena.add(mira, ...marcos); boto = criarBoto(); boto.scale.setScalar(1.22); boto.visible = false; cena.add(boto);
     pos = new Pos(R);
     barco.position.copy(ponto(-1.24)); medir(); addEventListener("resize", medir); addEventListener("pointermove", e => { if (e.pointerType === "mouse") { mouse.x = e.clientX / W * 2 - 1; mouse.y = e.clientY / A * 2 - 1; } }, { passive: true }); cv.addEventListener("webglcontextlost", () => { ligado = false; window.Mundo.ok = false; dispatchEvent(new Event("mundo-caiu")); });
     const c = calmo; calmo = true; /* primeiro quadro com tudo à mostra: prepara a placa de vídeo agora, e não no meio da viagem */ boto.position.copy(barco.position); hora(10); boto.visible = chuva.visible = vaga.visible = true; boias.forEach(b => b.g.visible = true); marcos.forEach(m => m.visible = true); mira.visible = true; const corta = []; cena.traverse(o => { if (o.frustumCulled) { corta.push(o); o.frustumCulled = false; } }); pos.desenha(cena, cam, 0); corta.forEach(o => o.frustumCulled = true); boto.visible = false; passo(.016); calmo = c; ligado = true; this.ok = true; requestAnimationFrame(t => { ant = t; quadro(t); }); return true;

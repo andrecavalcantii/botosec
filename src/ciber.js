@@ -65,8 +65,8 @@ export function criarMarcos(ponto, rumo, glow) {
 
 /* ---------- a mira no Boto ---------- */
 export function criarMira() {
-  const map = painel(640, 640, (g, w) => { g.strokeStyle = "#ff8fb3"; g.lineWidth = 7; const a = 60, b = w - 150, c = 74; for (const [x, y, sx, sy] of [[a, a, 1, 1], [w - a, a, -1, 1], [a, b, 1, -1], [w - a, b, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * c, y); g.lineTo(x, y); g.lineTo(x, y + sy * c); g.stroke(); } g.shadowColor = "rgba(20,4,14,.95)"; g.shadowBlur = 14; linhas(g, [["invasor detectado", "#ffd0de"], ["203.0.113.66", "#ffffff"]], a, b + 22, 38, 48); });
-  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); s.renderOrder = 5; s.scale.setScalar(5); s.visible = false; return s;
+  const map = painel(640, 640, (g, w) => { g.strokeStyle = "#ff8fb3"; g.lineWidth = 7; const a = 60, b = w - 150, c = 74; for (const [x, y, sx, sy] of [[a, a, 1, 1], [w - a, a, -1, 1], [a, b, 1, -1], [w - a, b, -1, -1]]) { g.beginPath(); g.moveTo(x + sx * c, y); g.lineTo(x, y); g.lineTo(x, y + sy * c); g.stroke(); } g.shadowColor = "rgba(20,4,14,.95)"; g.shadowBlur = 14; linhas(g, [["invasor detectado", "#ffd0de"], ["203.0.113.66", "#ffffff"]], a + 26, a + 26, 33, 42); });
+  const s = new T.Sprite(new T.SpriteMaterial({ map, transparent: true, depthTest: false, depthWrite: false, fog: false, opacity: 0 })); s.renderOrder = 5; s.layers.set(1); /* fora do reflexo: na água o texto sairia espelhado */ s.scale.setScalar(5); s.visible = false; return s;
 }
 /* os respingos do Boto são feitos de 0 e 1 */
 export function digitos() { return painel(128, 64, g => { g.fillStyle = "#fff"; g.font = `600 58px ${MONO}`; g.textAlign = "center"; g.textBaseline = "middle"; g.fillText("0", 32, 34); g.fillText("1", 96, 34); }); }
