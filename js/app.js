@@ -204,7 +204,7 @@ function rota(inicio) {
   const [, r, a] = location.hash.split("/"); olho?.disconnect(); solta?.(); solta = null; if (tem3d() && r && r !== "missao") Mundo.pagina(r);
   ({ missao: () => missao(a), lista, revisao, glossario, perfil }[r] || mapa)();
   document.querySelectorAll(".topo nav a").forEach(l => l.getAttribute("href") === (r && r !== "missao" && r !== "lista" ? "#/" + r : "#/") ? l.setAttribute("aria-current", "page") : l.removeAttribute("aria-current"));
-  document.title = (r === "missao" ? (MISSOES.find(m => m.id === a)?.n || "Mapa") + " | " : "") + "Operação Boto";
+  document.title = (r === "missao" ? (MISSOES.find(m => m.id === a)?.n || "Mapa") + " | " : "") + "Botosec";
   if (inicio !== true) { if (r || !tem3d()) scrollTo(0, 0); tela.focus({ preventScroll: true }); }
 }
 /* liga o 3D só com placa de vídeo de verdade; sem ela, o mapa vira lista e tudo continua funcionando */

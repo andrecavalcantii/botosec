@@ -1,4 +1,4 @@
-# Operação Boto
+# Botosec
 
 Curso de cibersegurança do zero ao avançado, em português, contado como um caso policial: você é estagiário de segurança de uma empresa de barcos no Amazonas e persegue um invasor que, como o boto da lenda, se disfarça.
 
