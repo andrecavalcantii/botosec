@@ -1,5 +1,5 @@
 {
-  "name": "operacao-boto",
+  "name": "botosec",
   "private": true,
   "scripts": {
     "build": "esbuild src/mundo.js --bundle --minify --format=iife --target=es2022 --outfile=js/mundo.js && node tests/versao.js",
