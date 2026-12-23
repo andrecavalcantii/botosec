@@ -28,11 +28,11 @@ export function equiparBarco(barco) {
     c.strokeStyle = VERDE; c.lineWidth = 7; c.beginPath(); for (let i = 0; i <= 40; i++) { const x = 28 + i * 24, y = 520 - (i === 27 ? 150 : i === 28 ? 90 : 0) - 30 * Math.abs(Math.sin(i * 1.9)); i ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke();
   });
   peca(g, caixa(.08, 1.02, 1.62, .03), preto, .44, 2.7, 0); peca(g, new T.PlaneGeometry(1.52, .93), tela(log, .8), .39, 2.7, 0, 0, -Math.PI / 2);
-  peca(g, caixa(.08, 1.06, 2.1, .03), preto, -2.78, 2.68, 0); peca(g, new T.PlaneGeometry(1.98, .96), tela(log, .8), -2.83, 2.68, 0, 0, -Math.PI / 2);
+  peca(g, caixa(.08, 1.06, 2.1, .03), preto, -3.4, 2.72, 0); peca(g, new T.PlaneGeometry(1.98, .96), tela(log, .8), -3.45, 2.72, 0, 0, -Math.PI / 2);
   fundir(g);
   /* antena que gira no teto */
   const ant = new T.Group(), prato = new T.LatheGeometry(Array.from({ length: 14 }, (_, i) => new T.Vector2(i / 13 * .78, Math.pow(i / 13, 2) * .3)), 40);
-  peca(ant, prato, aco, 0, .62, 0, 0, 0, -1.05); peca(ant, new T.CylinderGeometry(.018, .018, .62, 8), preto, .26, .77, 0, 0, 0, -1.05); peca(ant, new T.SphereGeometry(.06, 12, 10), new T.MeshBasicMaterial({ color: new T.Color(AGUA).multiplyScalar(2.5) }), .53, .92, 0); peca(ant, new T.CylinderGeometry(.05, .11, .62, 14), preto, 0, .31, 0); fundir(ant); ant.position.set(-1.1, 3.37, 0); ant.scale.setScalar(.62); g.add(ant);
+  peca(ant, prato, aco, 0, .62, 0, 0, 0, -1.05); peca(ant, new T.CylinderGeometry(.018, .018, .62, 8), preto, .26, .77, 0, 0, 0, -1.05); peca(ant, new T.SphereGeometry(.06, 12, 10), new T.MeshBasicMaterial({ color: new T.Color(AGUA).multiplyScalar(2.5) }), .53, .92, 0); peca(ant, new T.CylinderGeometry(.05, .11, .62, 14), preto, 0, .31, 0); fundir(ant); ant.position.set(-1.1, 3.55, 0); ant.scale.setScalar(.62); g.add(ant);
   /* luzes dos servidores piscando por cima da textura */
   const n = 26, pts = new Float32Array(n * 3); for (let i = 0; i < n; i++) pts.set([-2.6 + r() * 1.95, 2.24 + r() * .82, (i % 2 ? 1 : -1) * .385], i * 3); const pg = new T.BufferGeometry(); pg.setAttribute("position", new T.BufferAttribute(pts, 3));
   const leds = new T.Points(pg, new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, uniforms: { t: { value: 0 }, h: { value: 800 } }, vertexShader: "uniform float t,h;varying float k;void main(){k=step(.45,fract(sin(floor(t*5.+position.x*9.)+position.y*71.)*437.5));vec4 q=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*q;gl_PointSize=.11*h/-q.z;}", fragmentShader: "varying float k;void main(){float d=length(gl_PointCoord-.5);gl_FragColor=vec4(vec3(.3,1.,.65)*1.2,smoothstep(.5,.05,d)*k);}" })); leds.frustumCulled = false; g.add(leds);
